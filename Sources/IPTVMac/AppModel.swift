@@ -279,6 +279,7 @@ final class AppModel: LibraryModel {
     }
 
     override func startPlayback(_ r: PlayRequest) {
+        guard player?.alternateActive != true else { return }
         quranRadio.stop() // never mix the broadcast with a movie, episode, live channel or PiP
         generalRadio.stop()
         defer { updateToolbar() }
@@ -316,7 +317,7 @@ final class AppModel: LibraryModel {
     override func leavePlayerForBrowsing() { if playing != nil && !pip { enterPiP() } }
 
     func enterPiP() {
-        guard let p = player, !pip else { return }
+        guard let p = player, !pip, !p.alternateActive, !p.awaitingPreferredVLC else { return }
         cancelUpNext()
         pip = true
         setFullscreen(false)
@@ -343,14 +344,11 @@ extension AppModel {
 #if !APPSTORE
 // MARK: - Updates
 extension AppModel {
-    /// Off in this fork. The built-in updater reads the releases of the original IPTVMac project (its repository and signing key are pinned
-    /// in `Updater`), and this app has the same bundle id: with automatic install on, it would swap SandokEldonia for the original app the
-    /// day the original publishes a newer version. Turn it on only after `Updater.repo` and the release key point at this project's own releases.
-    static let updatesEnabled = false
-
-    private static func flag(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
-    var autoCheckUpdates: Bool { Self.flag("autoCheckUpdates") }
-    var autoInstallUpdates: Bool { Self.flag("autoInstallUpdates") }
+    /// Only owner-signed releases from our repository are eligible. Experimental builds have no key.
+    static var updatesEnabled: Bool { ReleaseSignature.isConfigured }
+    private static func flag(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? false }
+    var autoCheckUpdates: Bool { Self.flag("sandokAutoCheckUpdates") }
+    var autoInstallUpdates: Bool { Self.flag("sandokAutoDownloadUpdates") }
     /// `swift run` builds have no app bundle to replace, so updates are only for the installed app.
     var isInstalledApp: Bool { Bundle.main.bundleURL.pathExtension == "app" }
 
@@ -378,14 +376,14 @@ extension AppModel {
             if let u = try await UpdateChecker.check(current: currentVersion) {
                 if updateStatus == .downloading || updateStatus == .ready { return }   // another check finished while this one was waiting
                 update = u; updateBannerDismissed = false; updateStatus = .available
-                if autoInstallUpdates || manual { await installUpdate() }
+                if autoInstallUpdates && !manual { await installUpdate() }
             } else if manual { updateStatus = .upToDate }
         } catch { if manual { updateStatus = .failed(error.localizedDescription) } }
     }
 
     /// Downloads, verifies and stages the new app next to the data folder. Nothing is replaced until restart/quit.
     func installUpdate() async {
-        guard let u = update, updateStatus != .downloading else { return }
+        guard Self.updatesEnabled, let u = update, updateStatus != .downloading else { return }
         let appFolder = Bundle.main.bundleURL.deletingLastPathComponent()
         guard FileManager.default.isWritableFile(atPath: appFolder.path) else {
             updateStatus = .failed("\(appFolder.path) is not writable"); return
@@ -407,17 +405,15 @@ extension AppModel {
             stagedApp = nil; updateStatus = .failed("The downloaded update is gone; check for updates again"); return
         }
         do {
+            _ = try db.createUpgradeBackup()
             swapScheduled = true
             try UpdateInstaller.scheduleSwap(pid: getpid(), target: Bundle.main.bundleURL, staged: staged, relaunch: true)
             NSApp.terminate(nil)
         } catch { swapScheduled = false; updateStatus = .failed(error.localizedDescription) }
     }
 
-    /// Called when the app quits: a staged update is installed right after exit (no relaunch).
-    func applyStagedUpdateOnQuit() {
-        guard let staged = stagedApp, !swapScheduled else { return }
-        swapScheduled = true
-        _ = try? UpdateInstaller.scheduleSwap(pid: getpid(), target: Bundle.main.bundleURL, staged: staged, relaunch: false)
-    }
+    /// A staged download is not consent to install. Only Restart to update replaces the app.
+    func applyStagedUpdateOnQuit() {}
+
 }
 #endif

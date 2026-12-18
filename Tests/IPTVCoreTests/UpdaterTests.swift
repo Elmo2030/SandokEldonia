@@ -24,7 +24,7 @@ private struct TestSigner {
         let pub = try String(contentsOfFile: keyPath + ".pub", encoding: .utf8).split(separator: " ")
         blob = String(pub[1])
     }
-    func sign(_ message: Data, namespace: String = "iptvmac-release") throws -> String {
+    func sign(_ message: Data, namespace: String = "sandokeldonia-release") throws -> String {
         let f = dir.appendingPathComponent("m-\(UUID().uuidString)")
         try message.write(to: f)
         try run("/usr/bin/ssh-keygen", ["-Y", "sign", "-q", "-f", keyPath, "-n", namespace, f.path])
@@ -80,7 +80,9 @@ private func parse(_ d: Data, key: String? = nil) -> AppUpdate? { UpdateChecker.
     #expect(!ReleaseSignature.verify(signatureBase64: "AAAA", message: msg, trustedBlobBase64: signer.blob))
     #expect(!ReleaseSignature.verify(signatureBase64: sig + "AAAA", message: msg, trustedBlobBase64: signer.blob))
     // the pinned production key is a well-formed ed25519 key
-    #expect(ReleaseSignature.rawKey(fromBlob: Data(base64Encoded: ReleaseSignature.publicKeyBlob)!)?.count == 32)
+    #expect(!ReleaseSignature.isValidTrustedKey(""))
+    #expect(!ReleaseSignature.isValidTrustedKey("AAAAC3NzaC1lZDI1NTE5AAAAIPYoXjKoZvOnw2h3ks4sAtdmjORMoYFi/2WOuO8q13sh"))
+    #expect(ReleaseSignature.isValidTrustedKey(signer.blob))
 }
 
 private func manifest(tag: String = "v0.2.0", sha: String = String(repeating: "a", count: 64), signTag: String? = nil, signWith: TestSigner = signer) -> Data {

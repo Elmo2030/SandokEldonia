@@ -125,3 +125,7 @@ You need macOS 14+, the Xcode Command Line Tools, and Homebrew with `mpv` and `p
 SandokEldonia is a fork of **[IPTVMac](https://github.com/Goelir/IPTVMac)** by Goelir and its contributors, and keeps its license: **GPL-3.0** (see [LICENSE](LICENSE)). If you give someone the app, you must also give them (or point them to) this source code. The iOS (`ios/`) and Android (`flutter/`) sources in this repository come from the original project and do **not** include the changes described above. Some files under `docs/` are inherited from the original project; the SandokEldonia-specific roadmap is [here](docs/sandok-1.2-roadmap.md).
 
 The built-in updater of the original project is switched off here: it is tied to the original project's releases and signing key, and with the same app identifier it would otherwise replace SandokEldonia with the original app. The playback engines are [mpv](https://mpv.io) (libmpv, bundled) and, in the optional dual-engine build, [VLCKit](https://code.videolan.org/videolan/VLCKit), under their respective licenses. Station information is provided by [Radio Browser](https://www.radio-browser.info/).
+
+## Experimental 1.3 preview
+
+See [development and testing notes](docs/sandok-1.3-preview.md) and [browser preview](web/README.md). This branch is not an approved public release.

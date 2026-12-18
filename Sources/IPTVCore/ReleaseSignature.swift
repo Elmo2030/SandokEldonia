@@ -3,12 +3,21 @@ import Foundation
 import CryptoKit
 
 /// Release signatures made with `ssh-keygen -Y sign` (SSHSIG, Ed25519). The release notes carry the signature of
-/// "iptvmac-release\n<tag>\n<sha256 of IPTVMac.dmg>\n"; the app and install.sh trust only this key, not the GitHub account.
+/// "sandokeldonia-release\n<tag>\n<sha256 of IPTVMac.dmg>\n"; the app and install.sh trust only this key, not the GitHub account.
 /// The private key lives outside GitHub (see scripts/release.sh), so a stolen GitHub token cannot produce an installable update.
 public enum ReleaseSignature {
-    public static let namespace = "iptvmac-release"
-    /// scripts/release-key.pub: the ssh wire format of the public key (type + 32 raw bytes), base64.
-    public static let publicKeyBlob = "AAAAC3NzaC1lZDI1NTE5AAAAIPYoXjKoZvOnw2h3ks4sAtdmjORMoYFi/2WOuO8q13sh"
+    public static let namespace = "sandokeldonia-release"
+    /// Public signing key is optional until the owner supplies an independently controlled key.
+    public static var publicKeyBlob: String {
+        Bundle.main.object(forInfoDictionaryKey: "SandokReleasePublicKey") as? String ?? ""
+    }
+    public static var isConfigured: Bool { isValidTrustedKey(publicKeyBlob) }
+    public static func isValidTrustedKey(_ blob: String) -> Bool {
+        // The legacy upstream IPTVMac key must never authorize a fork update.
+        guard blob != "AAAAC3NzaC1lZDI1NTE5AAAAIPYoXjKoZvOnw2h3ks4sAtdmjORMoYFi/2WOuO8q13sh",
+              let data = Data(base64Encoded: blob), rawKey(fromBlob: data) != nil else { return false }
+        return true
+    }
 
     public static func message(tag: String, sha256: String) -> Data {
         Data("\(namespace)\n\(tag)\n\(sha256.lowercased())\n".utf8)
@@ -33,13 +42,13 @@ public enum ReleaseSignature {
     /// The 32 raw key bytes of an ssh-ed25519 public key blob (type string + key string), nil if malformed.
     static func rawKey(fromBlob blob: Data) -> Data? {
         var r = Reader(d: blob)
-        guard let t = r.string(), String(decoding: t, as: UTF8.self) == "ssh-ed25519", let k = r.string(), k.count == 32 else { return nil }
+        guard let t = r.string(), String(decoding: t, as: UTF8.self) == "ssh-ed25519", let k = r.string(), k.count == 32, r.i == blob.count else { return nil }
         return k
     }
 
     /// True only if `signatureBase64` is a valid SSHSIG over `message` made by the trusted key in our namespace.
     public static func verify(signatureBase64: String, message: Data, trustedBlobBase64: String = publicKeyBlob) -> Bool {
-        guard let sig = Data(base64Encoded: signatureBase64), let trustedBlob = Data(base64Encoded: trustedBlobBase64),
+        guard isValidTrustedKey(trustedBlobBase64), let sig = Data(base64Encoded: signatureBase64), let trustedBlob = Data(base64Encoded: trustedBlobBase64),
               let trustedKey = rawKey(fromBlob: trustedBlob) else { return false }
         var r = Reader(d: sig)
         guard r.bytes(6).map({ String(decoding: $0, as: UTF8.self) }) == "SSHSIG", r.u32() == 1,

@@ -147,6 +147,12 @@ sed -i '' "s|__LOCALIZATIONS__|$LOCS|" "$APP/Contents/Info.plist"
 if [ "$BREW_MPV" = 1 ]; then
   /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 15.0" "$APP/Contents/Info.plist"
 fi
+if [ -f scripts/sandok-release-key.pub ]; then
+  /usr/bin/ssh-keygen -l -f scripts/sandok-release-key.pub >/dev/null
+  PUB="$(awk '$1 == "ssh-ed25519" {print $2}' scripts/sandok-release-key.pub)"
+  [ -n "$PUB" ] || { echo "Invalid Sandok release public key"; exit 1; }
+  /usr/libexec/PlistBuddy -c "Add :SandokReleasePublicKey string $PUB" "$APP/Contents/Info.plist"
+fi
 plutil -lint "$APP/Contents/Info.plist"
 # All six original UI assets must actually be packaged by SwiftPM.
 for asset in hero movie series live radio kids; do

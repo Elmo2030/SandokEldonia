@@ -38,3 +38,57 @@ import Testing
     #expect(server.connectionCount == 1)
     #expect(!result.summary.contains("password"))
 }
+
+
+@Test func streamProbeFollowsRelativeRedirectToFinalMedia() async throws {
+    let body = Data([0x1A, 0x45, 0xDF, 0xA3]) + Data(count: 1024)
+    let server = try #require(TinyHTTPServer(body: body, ranges: true,
+                                            redirectFrom: "/episode", redirectTo: "/video.mkv?token=private123"))
+    defer { server.stop() }
+    let url = try #require(URL(string: "http://127.0.0.1:\(server.port)/episode"))
+    let result = await StreamProbe.analyze(url)
+    #expect(result == .viaRedirects(1, .media(206, "EBML (MKV/WebM)")))
+    #expect(server.connectionCount == 2)
+    #expect(!result.summary.contains("private123"))
+}
+
+@Test func streamProbeRequiresConsentForAnotherOrigin() async throws {
+    let media = try #require(TinyHTTPServer(body: Data([0x1A, 0x45, 0xDF, 0xA3]), ranges: true))
+    defer { media.stop() }
+    let source = try #require(TinyHTTPServer(body: Data(), ranges: false, redirectFrom: "/episode",
+                                             redirectTo: "http://127.0.0.1:\(media.port)/video.mkv"))
+    defer { source.stop() }
+    let url = try #require(URL(string: "http://127.0.0.1:\(source.port)/episode"))
+    let blocked = await StreamProbe.analyze(url)
+    #expect(blocked == .redirectNeedsConsent(302))
+    #expect(blocked.canFollowExternalRedirect)
+    #expect(media.connectionCount == 0)
+    let followed = await StreamProbe.analyze(url, allowExternalRedirects: true)
+    #expect(followed == .viaRedirects(1, .media(206, "EBML (MKV/WebM)")))
+    #expect(media.connectionCount == 1)
+}
+
+@Test func streamProbeStopsRedirectLoops() async throws {
+    let server = try #require(TinyHTTPServer(body: Data(), ranges: false,
+                                            redirectFrom: "/loop", redirectTo: "/loop"))
+    defer { server.stop() }
+    let url = try #require(URL(string: "http://127.0.0.1:\(server.port)/loop"))
+    let result = await StreamProbe.analyze(url)
+    #expect(result == .viaRedirects(StreamProbe.redirectLimit, .redirectStopped(302, "redirect limit")))
+    #expect(server.connectionCount == StreamProbe.redirectLimit + 1)
+    #expect(!result.canFollowExternalRedirect)
+}
+
+@Test func streamProbeRejectsUnsafeRedirectTargetsEvenWithConsent() throws {
+    let origin = try #require(URL(string: "https://provider.example/episode"))
+    for destination in ["http://provider.example/video", "https://127.0.0.1/video",
+                        "https://192.168.0.1/video", "file:///private/test",
+                        "https://user:password@cdn.example/video"] {
+        let url = try #require(URL(string: destination))
+        let decision = ProbeRedirectPolicy.decision(from: origin, to: url, allowExternal: true)
+        if case .blocked = decision {} else { Issue.record("unsafe redirect permitted") }
+    }
+    let cdn = try #require(URL(string: "https://cdn.example/video?token=private"))
+    #expect(ProbeRedirectPolicy.decision(from: origin, to: cdn, allowExternal: false) == .consentRequired)
+    #expect(ProbeRedirectPolicy.decision(from: origin, to: cdn, allowExternal: true) == .follow)
+}

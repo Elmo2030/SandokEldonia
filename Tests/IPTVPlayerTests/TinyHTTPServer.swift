@@ -8,11 +8,13 @@ final class TinyHTTPServer: @unchecked Sendable {
     private let listener: Int32
     private let body: Data
     private let ranges: Bool
+    private let redirectFrom: String?
+    private let redirectTo: String?
     private let lock = NSLock()
     private var connections = 0
     var connectionCount: Int { lock.withLock { connections } }
 
-    init?(body: Data, ranges: Bool) {
+    init?(body: Data, ranges: Bool, redirectFrom: String? = nil, redirectTo: String? = nil) {
         let fd = socket(AF_INET, SOCK_STREAM, 0)
         guard fd >= 0 else { return nil }
         var addr = sockaddr_in()
@@ -23,6 +25,7 @@ final class TinyHTTPServer: @unchecked Sendable {
         let named = withUnsafeMutablePointer(to: &addr) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &len) } }
         guard bound == 0, named == 0, listen(fd, 8) == 0 else { close(fd); return nil }
         listener = fd; port = UInt16(bigEndian: addr.sin_port); self.body = body; self.ranges = ranges
+        self.redirectFrom = redirectFrom; self.redirectTo = redirectTo
         Thread.detachNewThread { [self] in
             while true {
                 let c = accept(listener, nil, nil)
@@ -44,6 +47,19 @@ final class TinyHTTPServer: @unchecked Sendable {
             req.append(contentsOf: buf[0..<n])
         }
         let text = String(decoding: req, as: UTF8.self)
+        if let source = redirectFrom, let location = redirectTo,
+           text.hasPrefix("GET \(source) HTTP/") {
+            let response = Data("HTTP/1.1 302 Found\r\nLocation: \(location)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
+            response.withUnsafeBytes { p in
+                var offset = 0
+                while offset < p.count {
+                    let n = write(c, p.baseAddress! + offset, p.count - offset)
+                    if n <= 0 { return }
+                    offset += n
+                }
+            }
+            return
+        }
         var lo = 0, hi = body.count - 1, partial = false
         if ranges, let line = text.split(separator: "\r\n").first(where: { $0.lowercased().hasPrefix("range:") }),
            let eq = line.firstIndex(of: "=") {

@@ -82,6 +82,13 @@ struct PlayerScreen: View {
                     if let result = pm.analysis {
                         Text(result.summary).font(.caption).foregroundStyle(.white)
                             .multilineTextAlignment(.center).padding(.horizontal)
+                        if result.canFollowExternalRedirect {
+                            Button(assistText("Follow provider redirect", "متابعة تحويل السيرفر")) {
+                                pm.analyzeStream(allowExternalRedirects: true)
+                            }.disabled(pm.analyzing)
+                            Text(assistText("This will contact the destination supplied by your provider.", "سيتم الاتصال بالمصدر الذي حدده مزوّد الخدمة."))
+                                .font(.caption2).foregroundStyle(.white.opacity(0.75))
+                        }
                     }
 #if SANDOK_VLC && canImport(VLCKit)
                     if !request.isLive {

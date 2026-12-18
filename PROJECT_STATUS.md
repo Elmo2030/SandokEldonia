@@ -6,8 +6,8 @@
 
 - User approved a separate branch, not a merge or release. Work on `codex/smart-playback-recovery`.
 - Added bounded format-specific MPV compatibility recovery, on-demand privacy-preserving HTTP probe, tests, and an opt-in in-app VLCKit path conditional on a separately supplied macOS framework.
-- Build/test blocked here: Linux workspace has no Swift/macOS SDK, no vetted VLC framework. MPV version upgrade pending compatible verified binary. See `docs/smart-playback-recovery.md` for verification and next actions.
-- Next: compile/test both configurations on Apple Silicon, check privacy and single-connection behavior with the user's failing title, verify dependencies/signing, then request review before any merge or release.
+- MPV-only GitHub Actions run 50270185419: compiled and linked, four targeted recovery tests passed, bundled mpv 0.36.0 self-test passed, artifact uploaded. User tested the preview on macOS 27.3; format error persisted, bounded probe returned HTTP 302 (original probe refused redirects). Added bounded same-origin redirect following, explicit cross-origin consent, fresh request headers and redirect-policy tests. New CI and user’s final-response diagnosis pending. VLC-enabled variant and MPV version upgrade pending vetted compatible binaries.
+- Next: run updated macOS CI, ask user to test the redirected probe and copy redacted result, then test optional VLC and any newer compatible MPV bundle. Verify privacy/single-connection behavior before requesting review; do not merge or release.
 
 ## Goal
 Native macOS IPTV app (Xtream Codes + M3U), Televizo-style: fast FTS search, built-in libmpv player with subtitles, catch-up, floating Picture-in-Picture, he/en/ar UI, GPL-3.0, delivered as a self-contained `IPTVMac.dmg` via GitHub Release.

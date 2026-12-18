@@ -165,7 +165,7 @@ final class PlayerModel {
 
     /// Probe only after playback has failed, on explicit user request. A
     /// provider that permits one connection must not get a parallel stream.
-    func analyzeStream() {
+    func analyzeStream(allowExternalRedirects: Bool = false) {
         guard !closed, !alternateActive, !analyzing, error != nil else { return }
         analyzing = true; analysis = nil
         saveIfLoaded(background: true)
@@ -174,7 +174,7 @@ final class PlayerModel {
         let url = request.url
         let gen = loadGen
         probeTask = Task { [weak self] in
-            let result = await StreamProbe.analyze(url)
+            let result = await StreamProbe.analyze(url, allowExternalRedirects: allowExternalRedirects)
             guard let self, !Task.isCancelled, !self.closed, self.loadGen == gen else { return }
             self.analysis = result; self.analyzing = false; self.probeTask = nil
         }

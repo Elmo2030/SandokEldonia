@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import Observation
 import GRDB
 import IPTVCore
@@ -143,10 +144,33 @@ open class LibraryModel {
     /// In All mode a category is tagged "<accountId>|<remoteId>" (remote ids repeat across playlists); otherwise by remote id alone.
     public func categoryTag(_ c: IPTVCore.Category) -> String { allPlaylists ? "\(c.accountId)|\(c.remoteId)" : c.remoteId }
 
+    private var hiddenResumeKey: String { "sandok.hiddenResume.\(profile.id ?? 1)" }
+    private func resumeKey(_ i: Item) -> String {
+        let raw = Data("\(i.accountId)|\(i.type.rawValue)|\(i.streamId)".utf8)
+        return SHA256.hash(data: raw).map { String(format: "%02x", $0) }.joined()
+    }
+    private func resumeHidden(_ i: Item) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: hiddenResumeKey) ?? []).contains(resumeKey(i))
+    }
+    /// Hide a title from Continue watching without deleting its progress.
+    public func hideFromContinueWatching(_ i: Item) {
+        var hidden = Set(UserDefaults.standard.stringArray(forKey: hiddenResumeKey) ?? [])
+        hidden.insert(resumeKey(i))
+        UserDefaults.standard.set(Array(hidden), forKey: hiddenResumeKey)
+        continueRow.removeAll { resumeKey($0) == resumeKey(i) }
+        if selectedCategory == "__hist" { results.removeAll { resumeKey($0) == resumeKey(i) } }
+        scheduleSearch()
+    }
+    private func unhideFromContinueWatching(_ i: Item) {
+        var hidden = Set(UserDefaults.standard.stringArray(forKey: hiddenResumeKey) ?? [])
+        if hidden.remove(resumeKey(i)) != nil { UserDefaults.standard.set(Array(hidden), forKey: hiddenResumeKey) }
+    }
+
     public func scheduleSearch() {
         searchTask?.cancel()
         guard hasPlaylist else { results = []; return }
         let text = searchText, tab = tab, cat = selectedCategory, scope = scope, all = allPlaylists, aid = scopeAccountId, hide = categoryFilter
+        let sortFavorites = UserDefaults.standard.bool(forKey: "sortFavoritesByName")
         let rating = tab == .live ? nil : minRating, unseen = hideWatched, newest = newestFirst      // channels have no rating or watched mark
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(text.isEmpty ? 0 : 100))
@@ -168,7 +192,11 @@ open class LibraryModel {
                 }
                 return try hide.visible(found, in: d)
             }) ?? []
-            if !Task.isCancelled { results = rows }
+            if !Task.isCancelled {
+                if cat == "__fav" && sortFavorites { results = rows.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
+                else if cat == "__hist" && text.isEmpty { results = rows.filter { !resumeHidden($0) } }
+                else { results = rows }
+            }
         }
     }
 
@@ -290,7 +318,7 @@ open class LibraryModel {
                  })
             }
             guard aid == scopeAccountId else { return }       // the playlist may have been switched while this ran
-            recentlyAdded = rows?.recent ?? []; continueRow = rows?.resume ?? []
+            recentlyAdded = rows?.recent ?? []; continueRow = (rows?.resume ?? []).filter { !resumeHidden($0) }
             moreFromTitle = rows?.more?.0; moreFromItems = rows?.more?.1 ?? []
             similarToTitle = rows?.similar?.0; similarItems = rows?.similar?.1 ?? []
         }
@@ -403,6 +431,7 @@ open class LibraryModel {
     /// saves on stop/close/quit stay synchronous so they are on disk before the app exits.
     public func saveProgress(_ r: PlayRequest, position: Double, duration: Double, background: Bool = false) {
         guard !r.isLive, let item = r.item else { return }
+        if position > 0 { unhideFromContinueWatching(item) }
         let aid = item.accountId
         let sid = r.episodeKey ?? item.streamId
         let write: @Sendable (Database) throws -> Void = { try UserData.saveProgress($0, accountId: aid, type: item.type, streamId: sid, position: position, duration: duration) }

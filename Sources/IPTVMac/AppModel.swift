@@ -25,6 +25,18 @@ final class AppModel: LibraryModel {
     private var upNextTask: Task<Void, Never>?
     var autoNextEpisode: Bool { UserDefaults.standard.object(forKey: "autoNextEpisode") as? Bool ?? true }
     let downloads = DownloadManager()
+    static let keychainKey = "sandokPasswordsInKeychain"
+    private let passwordStore: SwitchableSecretStore
+    var passwordsInKeychain: Bool { passwordStore.usesKeychain }
+    func storePasswordsInKeychain(_ on: Bool) -> Bool {
+        guard !syncing, playing == nil else { return false }
+        do {
+            try passwordStore.use(keychain: on, ids: accounts.compactMap(\.id)) {
+                UserDefaults.standard.set(on, forKey: Self.keychainKey)
+            }
+            return true
+        } catch { return false }
+    }
     private var pipController: PiPController?
     private var fullscreen = FullscreenSync()
     @ObservationIgnored private weak var window: NSWindow?     // the main window, reported by WindowReader (not guessed from NSApp.windows)
@@ -128,7 +140,10 @@ final class AppModel: LibraryModel {
             a.messageText = L("db.error.title"); a.informativeText = "\(error.localizedDescription)\n\n\(L("db.error.body"))"
             a.runModal(); exit(1)
         }
-        super.init(db: opened.db, dbMovedAside: opened.movedAside)
+        passwordStore = SwitchableSecretStore(database: DatabaseSecretStore(db: opened.db),
+                                               keychain: KeychainSecretStore(backing: SystemKeychain(service: "io.github.elmo2030.SandokEldonia.provider")),
+                                               usesKeychain: UserDefaults.standard.bool(forKey: Self.keychainKey))
+        super.init(db: opened.db, secrets: passwordStore, dbMovedAside: opened.movedAside)
         for n in [NSWindow.willEnterFullScreenNotification, NSWindow.willExitFullScreenNotification, NSWindow.didEnterFullScreenNotification,
                   NSWindow.didExitFullScreenNotification, NSWindow.didEndSheetNotification, NSWindow.didDeminiaturizeNotification,
                   NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification, NSApplication.didUnhideNotification] {

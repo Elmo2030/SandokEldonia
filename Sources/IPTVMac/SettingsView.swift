@@ -23,6 +23,7 @@ struct GeneralSettings: View {
     #endif
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("hiddenCategoryWords") private var hiddenWords = ""
+    @AppStorage("sortFavoritesByName") private var sortFavorites = false
     @State private var language = InterfaceLanguage.current
 
     var body: some View {
@@ -38,6 +39,9 @@ struct GeneralSettings: View {
                     ForEach(InterfaceLanguage.all, id: \.code) { Text($0.name).tag($0.code) }
                 }.onChange(of: language) { _, v in InterfaceLanguage.set(v) }
                 Text(L("settings.languageRestart")).font(.caption).foregroundStyle(.secondary)
+            }
+            Section {
+                Toggle(assistText("Sort favorites by name", "ترتيب المفضلة حسب الاسم"), isOn: $sortFavorites).onChange(of: sortFavorites) { model.scheduleSearch() }
             }
             Section(L("settings.hideCategories")) {
                 TextField(L("settings.hideCategories.words"), text: $hiddenWords, prompt: Text("xxx, adult"))
@@ -141,6 +145,8 @@ struct PlaylistSettings: View {
     @Environment(AppModel.self) var model
     @State private var editing: Account?
     @State private var newPassword = ""
+    @State private var inKeychain = UserDefaults.standard.bool(forKey: AppModel.keychainKey)
+    @State private var keychainFailed = false
     @AppStorage("refreshHours") private var refreshHours = 0
     @State private var clearing: ClearKind?
     @State private var message: String?
@@ -160,6 +166,12 @@ struct PlaylistSettings: View {
                     }
                 }
                 Button(L("account.add")) { model.showGuide = true }
+                Toggle(assistText("Store passwords in Apple Keychain", "حفظ كلمات المرور في Apple Keychain"), isOn: Binding(get: { inKeychain }, set: { on in
+                    let success = model.storePasswordsInKeychain(on)
+                    keychainFailed = !success
+                    if success { inKeychain = on }
+                })).disabled(model.syncing || model.playing != nil)
+                Text(keychainFailed ? assistText("Could not change storage. Existing passwords retained.", "تعذر تغيير مكان الحفظ. كلمات المرور الحالية محفوظة.") : assistText("Optional. Unsigned preview builds may prompt for Keychain access.", "اختياري. النسخ التجريبية قد تطلب إذن الوصول إلى Keychain.")).font(.caption).foregroundStyle(keychainFailed ? .red : .secondary)
             }
             .task { for a in model.accounts { await model.refreshSubscription(a) } }
             Section {

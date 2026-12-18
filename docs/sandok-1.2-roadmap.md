@@ -13,10 +13,13 @@ Scope: macOS Apple Silicon first. No Windows/iOS/Android/TV ports and no Apple n
 ## Milestone 3: engine build experiments
 - Two distinct macOS 15 preview jobs: Homebrew mpv 0.42+ dependency bundle audited for remaining build-machine libraries, and MPV 0.36 + official VLCKit 3.7.3 (SHA256 from CocoaPods Specs). Both require bundled self-tests, VLC also plays an actual local WAV. These are build experiments, not yet validated, and must not be merged/released as official builds. Dependency manifests, complete license and source distribution, minimum deployment version, real stream testing, VLC/MPV combination and engine preference still need review.
 
+## Milestone 4: favorites and optional Keychain
+- Favorites name sort option; profile-local hidden Continue watching titles without deleting saved progress (returns after playback), hashed IDs; macOS-only opt-in Keychain storage adapted from upstream v0.9.10. A separate Sandok service name, strict read/verified copy, keep old values on failure, record storage mode before deleting old values. Existing database storage remains the default; switching disabled during playback/sync. Fake-store migration tests; actual Keychain prompts need user verification. SQLite files/backups can retain old plaintext, and interruption can leave extra copies; not a secure erasure claim.
+
 ## Next milestones (not yet complete)
 1. Playback: diagnose final provider response, package and self-test a modern libmpv with a reproducible dependency and license manifest; validate bundled arm64 VLCKit and fallback playback (no parallel provider sessions), add engine choice and local per-source preference only after real successful playback.
-2. Series follow-up: remove from continue watching, favorites sorting.
-3. Security: opt-in Keychain migration with tests/rollback; updater pinned to this repository with independently authenticated signing key (not Apple's notarization). Keep disabled until trustworthy signing material exists.
+2. Series follow-up: visual/manual verification of profile preferences and Continue watching.
+3. Security: actual Keychain migration manual pass; updater pinned to this repository with independently authenticated signing key (not Apple's notarization). Keep disabled until trustworthy signing material exists.
 4. Discover: opt-in TMDB and OpenSubtitles API integrations (user-supplied credentials as required, no embedded secrets), add Trakt only with authorized OAuth flow. Improve EPG across channels.
 5. Multiview 2–4 streams: explicit opt-in; check subscription connection limits, hardware and memory. Focus/audio switch; no silent extra streams.
 6. Local-network phone remote: pairing, authentication and explicit binding/stop, never expose playlist credentials; initially disabled by default.

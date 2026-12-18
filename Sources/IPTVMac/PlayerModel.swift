@@ -63,7 +63,7 @@ final class PlayerModel {
             try data.write(to: file, options: .atomic)
             downloadedSubtitles.append(file)
             mpv.addSubtitle(file)
-        } catch { error = assistText("Could not save subtitle.", "تعذر حفظ الترجمة.") }
+        } catch { self.error = assistText("Could not save subtitle.", "تعذر حفظ الترجمة.") }
     }
     private func clearDownloadedSubtitles() {
         for file in downloadedSubtitles { try? FileManager.default.removeItem(at: file) }

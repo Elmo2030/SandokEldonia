@@ -1,0 +1,37 @@
+name: Experimental macOS recovery checks
+on:
+  push:
+    branches:
+      - codex/smart-playback-recovery
+permissions:
+  contents: read
+concurrency:
+  group: recovery-macos
+  cancel-in-progress: true
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check architecture and install MPV for compilation
+        run: |
+          uname -m
+          test "$(uname -m)" = arm64
+          brew install mpv pkgconf
+      - name: Build and run targeted recovery tests
+        run: |
+          ./scripts/swift.sh build
+          ./scripts/swift.sh test --filter 'streamProbe|probeUsesActualBoundedRangeRequestAgainstLoopback|compatibilityRetry'
+      - name: Assemble MPV-only experimental app
+        run: |
+          ./scripts/make-app.sh
+          build/IPTVMac.app/Contents/MacOS/IPTVMac --selftest
+          ditto -c -k --keepParent build/IPTVMac.app build/SandokEldonia-recovery-preview.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SandokEldonia-recovery-preview
+          path: build/SandokEldonia-recovery-preview.zip
+          retention-days: 7

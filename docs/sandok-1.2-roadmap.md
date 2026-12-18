@@ -26,3 +26,9 @@ Scope: macOS Apple Silicon first. No Windows/iOS/Android/TV ports and no Apple n
 6. Local-network phone remote: pairing, authentication and explicit binding/stop, never expose playlist credentials; initially disabled by default.
 
 Build and test each milestone before layering more changes. Real IPTV playback, radio streaming, visual review and hardware behavior need a Mac user pass; automated tests do not prove provider availability.
+
+## Wonder Box UI preview
+- Retro red painted wood, brass trim, Cairo cinematic hero and five original (AI-generated) photographs shipped as bundled JPEGs. Interactive SwiftUI portals, real provider titles/artwork, horizontal shelves, actual saved progress bars, explicit home and media navigation, Arabic/English labels, dedicated persistent Cairo radio button, and opt-out toggle in General settings. Playback stays unornamented. No demo titles masquerade as library content.
+- Kids portal uses only the existing kids-profile / PIN workflow; if none exists it opens profile management. Clear previous profile shelves and search while switching. General radio is hidden for kids. Artwork is generated and decorative, not a claim about the titles in the library.
+- The legacy list/player/settings layout is retained for browsing and playback; this milestone is the home and navigation redesign, not every dialog. Manual visual review on Apple Silicon remains required. Verify narrow/wide window, light/dark appearance, Arabic/English, all portal actions, profiles including PIN, actual progress, audio in background, and that fullscreen contains no retro overlays.
+- Corrected modern-MPV packaging: finish substituting XML localizations before calling PlistBuddy, validate final plist and assets. Modern still experimental until its actual self-test passes.

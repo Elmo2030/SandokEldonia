@@ -22,6 +22,7 @@ struct GeneralSettings: View {
     @AppStorage("autoInstallUpdates") private var autoInstall = true
     #endif
     @AppStorage("appearance") private var appearance = "system"
+    @AppStorage("wonderBoxHome") private var wonderBoxHome = true
     @AppStorage("hiddenCategoryWords") private var hiddenWords = ""
     @AppStorage("sortFavoritesByName") private var sortFavorites = false
     @State private var language = InterfaceLanguage.current
@@ -41,6 +42,7 @@ struct GeneralSettings: View {
                 Text(L("settings.languageRestart")).font(.caption).foregroundStyle(.secondary)
             }
             Section {
+                Toggle(assistText("Retro Wonder Box interface", "واجهة صندوق الدنيا القديمة"), isOn: $wonderBoxHome)
                 Toggle(assistText("Sort favorites by name", "ترتيب المفضلة حسب الاسم"), isOn: $sortFavorites).onChange(of: sortFavorites) { model.scheduleSearch() }
             }
             Section(L("settings.hideCategories")) {

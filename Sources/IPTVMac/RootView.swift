@@ -32,11 +32,36 @@ struct ExpiryStrip: View {
 struct RootView: View {
     @Environment(AppModel.self) var model
     @State private var catFilter = ""
-    @State private var columns = NavigationSplitViewVisibility.all
+    @AppStorage("wonderBoxHome") private var wonderBoxHome = true
+    @State private var columns = NavigationSplitViewVisibility.detailOnly
     @State private var showingHome = true
     @State private var showRadio = false
     @State private var pinRequest: PinRequest?
     @State private var showProfiles = false
+    @State private var showKidsChooser = false
+
+    private var homeVisible: Bool { showingHome && model.selectedCategory == "__all" && model.searchText.isEmpty }
+
+    private func openHome() {
+        model.searchText = ""; model.selectedCategory = "__all"
+        showingHome = true; columns = .detailOnly
+        model.loadHomeRows()
+    }
+    private func openTab(_ tab: ItemType) {
+        showingHome = false; model.searchText = ""; model.tab = tab; model.scope = .category
+        columns = .all
+    }
+    private func openRadio() {
+        guard !model.profile.kids else { return }
+        model.quranRadio.stop(); if model.playing != nil { model.stopPlayback() }; showRadio = true
+    }
+    private func openKids() {
+        if model.profile.kids { openTab(.movie); return }
+        let kids = model.profiles.filter(\.kids)
+        if kids.count == 1, let kid = kids.first { choose(kid); return }
+        if !kids.isEmpty { showKidsChooser = true; return }
+        if model.profile.hasPIN { pinRequest = .manage } else { showProfiles = true }
+    }
 
     /// Picks another profile; asks for the PIN of the one being left when it has one.
     private func choose(_ p: Profile) {
@@ -66,6 +91,12 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $showProfiles) { ProfilesSheet() }
+        .confirmationDialog(assistText("Choose a kids profile", "اختر ملف الأطفال"), isPresented: $showKidsChooser, titleVisibility: .visible) {
+            ForEach(model.profiles.filter(\.kids)) { p in Button(p.name) { choose(p) } }
+            Button(L("common.cancel"), role: .cancel) {}
+        }
+        .onChange(of: wonderBoxHome) { _, enabled in columns = enabled && homeVisible ? .detailOnly : .all }
+        .onChange(of: model.profile.id) { _, _ in showRadio = false; model.generalRadio.stop(); showingHome = true; columns = wonderBoxHome ? .detailOnly : .all }
         .sheet(isPresented: $showRadio) { RadioView(profileID: model.profile.id ?? 1, playback: model.generalRadio, beforePlay: { model.quranRadio.stop(); if model.playing != nil { model.stopPlayback() } }) }
         .sheet(isPresented: $model.showGuide) { OnboardingView(isFirstRun: false) }
         .sheet(item: $model.openSeries) { SeriesView(series: $0) }
@@ -149,7 +180,7 @@ struct RootView: View {
                 .scrollContentBackground(.hidden)
                 .background(CinemaTheme.background)
             }
-            .background(CinemaTheme.background)
+            .background(wonderBoxHome ? WonderPalette.deep : CinemaTheme.background)
             .navigationSplitViewColumnWidth(min: 200, ideal: 240)
         } detail: {
             VStack(spacing: 0) {
@@ -158,6 +189,9 @@ struct RootView: View {
                     PlayerScreen(request: r, pm: pm)    // no transition here: the video view is re-parented between hosts
                 } else {
                     VStack(spacing: 0) {
+                        if wonderBoxHome {
+                            WonderNavigationBar(isHome: homeVisible, onHome: openHome, onTab: openTab, onRadio: openRadio)
+                        }
                         #if !APPSTORE
                         UpdateBanner()
                         #endif
@@ -178,10 +212,14 @@ struct RootView: View {
                             StatusStrip(kind: .warning, text: "\(L("sync.failed")): \(m). \(L("sync.notUpdated"))")
                                 .transition(.move(edge: .top).combined(with: .opacity))
                         }
-                        if showingHome
-                            && model.wrappedValue.selectedCategory == "__all"
-                            && model.wrappedValue.searchText.isEmpty {
-                            HomeDashboardView(onExplore: { showingHome = false })
+                        if model.wrappedValue.profileSwitchInProgress {
+                            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                        } else if homeVisible {
+                            if wonderBoxHome {
+                                WonderHomeView(onTab: openTab, onRadio: openRadio, onKids: openKids)
+                            } else {
+                                HomeDashboardView(onExplore: { showingHome = false; columns = .all })
+                            }
                         } else {
                             ResultsView()
                         }
@@ -206,11 +244,13 @@ struct RootView: View {
                     }
                 }
                 ToolbarItem(placement: .principal) {
-                    Picker("", selection: model.tab) {
-                        Text(L("tab.live")).tag(ItemType.live)
-                        Text(L("tab.movies")).tag(ItemType.movie)
-                        Text(L("tab.series")).tag(ItemType.series)
-                    }.pickerStyle(.segmented).frame(width: 240)
+                    if !wonderBoxHome || showsPlayer(model.wrappedValue) {
+                        Picker("", selection: model.tab) {
+                            Text(L("tab.live")).tag(ItemType.live)
+                            Text(L("tab.movies")).tag(ItemType.movie)
+                            Text(L("tab.series")).tag(ItemType.series)
+                        }.pickerStyle(.segmented).frame(width: 240)
+                    }
                 }
                 ToolbarItem {
                     if model.wrappedValue.accounts.count > 1 {
@@ -255,10 +295,10 @@ struct RootView: View {
                     }.help("\(L("profile.title")): \(model.wrappedValue.profile.name)").accessibilityLabel(L("profile.title"))
                 }
                 ToolbarItem {
-                    QuranRadioButton()
+                    if !wonderBoxHome || showsPlayer(model.wrappedValue) { QuranRadioButton() }
                 }
                 ToolbarItem {
-                    if !model.wrappedValue.profile.kids {
+                    if (!wonderBoxHome || showsPlayer(model.wrappedValue)) && !model.wrappedValue.profile.kids {
                         Button { model.wrappedValue.quranRadio.stop(); model.wrappedValue.stopPlayback(); showRadio = true } label: { Image(systemName: "radio.fill") }
                             .help(assistText("Internet radio", "راديو الإنترنت")).accessibilityLabel(assistText("Internet radio", "راديو الإنترنت"))
                     }
@@ -274,6 +314,7 @@ struct RootView: View {
                 ToolbarItem { Button { Task { await model.wrappedValue.sync() } } label: { Image(systemName: "arrow.clockwise") }.disabled(model.wrappedValue.syncing).help(L("settings.refresh")).accessibilityLabel(L("settings.refresh")) }
             }
         }
-        .onChange(of: model.wrappedValue.playerFullscreen) { _, full in columns = full ? .detailOnly : .automatic }
+        .onChange(of: model.wrappedValue.playerFullscreen) { _, full in columns = full || (wonderBoxHome && homeVisible) ? .detailOnly : .automatic }
+        .onAppear { if !wonderBoxHome { columns = .all } }
     }
 }

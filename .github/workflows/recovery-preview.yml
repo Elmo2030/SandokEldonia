@@ -24,7 +24,7 @@ jobs:
       - name: Build and run targeted recovery tests
         run: |
           ./scripts/swift.sh build
-          ./scripts/swift.sh test --filter 'streamProbe|probeUsesActualBoundedRangeRequestAgainstLoopback|compatibilityRetry|radioDirectory|introIsOffered|creditsAreOffered|creditsLengthApplies|anIntroEnd|marksAreAccepted|aSavedLanguage|theChoiceOfATrack|theOfferFollows|markingSaves|aMarkThatMakes|forgettingClears|theKeeperApplies|aChoiceMade|seriesPrefsRoundTrip|switchingToTheKeychain|aRefusedKeychain'
+          ./scripts/swift.sh test --filter 'streamProbe|probeUsesActualBoundedRangeRequestAgainstLoopback|compatibilityRetry|radioDirectory|cairoQuran|wonderResumeFractions|introIsOffered|creditsAreOffered|creditsLengthApplies|anIntroEnd|marksAreAccepted|aSavedLanguage|theChoiceOfATrack|theOfferFollows|markingSaves|aMarkThatMakes|forgettingClears|theKeeperApplies|aChoiceMade|seriesPrefsRoundTrip|switchingToTheKeychain|aRefusedKeychain'
       - name: Assemble MPV-only experimental app
         run: |
           ./scripts/make-app.sh

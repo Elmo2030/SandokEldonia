@@ -42,6 +42,29 @@ public enum UserData {
         return (d > 0 && p / d > 0.95) || p < 5 ? nil : p
     }
 
+    /// Ratio for the actual saved movie or most recently unfinished series episode.
+    /// Missing/invalid duration means no bar; never invent progress.
+    public static func resumeFraction(_ db: Database, item: Item) throws -> Double? {
+        let row: Row?
+        if item.type == .series {
+            row = try Row.fetchOne(db, sql: """
+                SELECT h.position, h.duration FROM history h
+                WHERE h.accountId = ? AND h.type = 'series'
+                  AND (h.streamId = ? OR EXISTS (SELECT 1 FROM episode e
+                    WHERE e.accountId = h.accountId AND e.seriesId = ? AND h.streamId = 'ep:' || e.streamId))
+                  AND h.duration > 0 AND h.position / h.duration <= 0.95
+                ORDER BY h.updated DESC LIMIT 1
+                """, arguments: [item.accountId, item.streamId, item.streamId])
+        } else {
+            row = try Row.fetchOne(db, sql: "SELECT position, duration FROM history WHERE accountId=? AND type=? AND streamId=?",
+                                  arguments: [item.accountId, item.type.rawValue, item.streamId])
+        }
+        guard let row else { return nil }
+        let p: Double = row["position"], d: Double = row["duration"]
+        guard p.isFinite, d.isFinite, d > 0, p >= 0 else { return nil }
+        return min(1, p / d)
+    }
+
     /// Settings > Clear data: every playlist's resume points / favorites.
     public static func clearHistory(_ db: Database) throws { try db.execute(sql: "DELETE FROM history") }
     public static func clearFavorites(_ db: Database) throws { try db.execute(sql: "DELETE FROM favorite") }

@@ -121,12 +121,18 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 sed -i '' -e "s/__VERSION__/$VERSION/g" -e "s/__BUILD__/$BUILD_NUMBER/g" "$APP/Contents/Info.plist"
-if [ "$BREW_MPV" = 1 ]; then
-  /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 15.0" "$APP/Contents/Info.plist"
-fi
 # every Resources/<lang>.lproj folder is a UI language macOS may pick
 LOCS="$(cd Sources/IPTVMac/Resources && for d in *.lproj; do printf '<string>%s</string>' "${d%.lproj}"; done)"
 sed -i '' "s|__LOCALIZATIONS__|$LOCS|" "$APP/Contents/Info.plist"
+# PlistBuddy cannot parse the temporary __LOCALIZATIONS__ XML placeholder.
+if [ "$BREW_MPV" = 1 ]; then
+  /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 15.0" "$APP/Contents/Info.plist"
+fi
+plutil -lint "$APP/Contents/Info.plist"
+# All six original UI assets must actually be packaged by SwiftPM.
+for asset in hero movie series live radio kids; do
+  test -n "$(find "$APP/Contents/Resources" -name "wonder-$asset.jpg" -print -quit)"
+done
 # Signing. Default: ad-hoc (works for the curl installer and the in-app updater, but macOS shows a warning for a downloaded DMG).
 # IPTVMAC_SIGN_IDENTITY="Developer ID Application: Name (TEAMID)" signs for notarization: hardened runtime + secure timestamp,
 # every bundled dylib first, then the app (no --deep). IPTVMAC_HARDENED=1 applies the hardened runtime to an ad-hoc build, to test locally.

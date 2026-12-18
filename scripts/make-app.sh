@@ -37,7 +37,11 @@ MK_VERSION=v0.7.3
 MK_NAME="libmpv-libs_${MK_VERSION}_macos-arm64-video-full"
 MK_SHA256=9bb168ec908b4801f4231f411e3278a0aea644a2b03ce375c880d2813ab7f949
 VENDOR=build/vendor
-if [ ! -d "$VENDOR/$MK_NAME" ]; then
+BREW_MPV="${IPTVMAC_USE_BREW_MPV:-0}"
+if [ "$BREW_MPV" = 1 ]; then
+  command -v dylibbundler >/dev/null
+  echo "Experimental modern MPV build; macOS 15+ only"
+elif [ ! -d "$VENDOR/$MK_NAME" ]; then
   mkdir -p "$VENDOR"
   curl -fsSL -o "$VENDOR/mk.tgz" "https://github.com/media-kit/libmpv-darwin-build/releases/download/$MK_VERSION/$MK_NAME.tar.gz"
   echo "$MK_SHA256  $VENDOR/mk.tgz" | shasum -a 256 -c -
@@ -53,7 +57,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN/IPTVMac" "$EXE"
 cp -R "$BIN/IPTVMac_IPTVMac.bundle" "$APP/Contents/Resources/"
-cp "$VENDOR/$MK_NAME"/*.dylib "$APP/Contents/Frameworks/"
+if [ "$BREW_MPV" != 1 ]; then cp "$VENDOR/$MK_NAME"/*.dylib "$APP/Contents/Frameworks/"; fi
 if [ -n "$VLC_FRAMEWORK" ]; then
   ditto "$VLC_FRAMEWORK" "$APP/Contents/Frameworks/VLCKit.framework"
   VLC_LINK="$(otool -L "$EXE" | awk '/VLCKit.framework\// {print $1; exit}')"
@@ -65,6 +69,20 @@ if [ -n "$VLC_FRAMEWORK" ]; then
   fi
 fi
 
+# Experimental Homebrew dependency bundle uses the library actually linked by Swift.
+if [ "$BREW_MPV" = 1 ]; then
+  if [ -n "$VLC_FRAMEWORK" ]; then echo "Test the modern-MPV and VLC bundles separately first." >&2; exit 1; fi
+  dylibbundler -b -x "$EXE" -d "$APP/Contents/Frameworks/" -p '@executable_path/../Frameworks/' -s "$(brew --prefix)/lib"
+  # A runner's Homebrew install must not accidentally satisfy an unbundled dependency.
+  for binary in "$EXE" "$APP"/Contents/Frameworks/*.dylib; do
+    if otool -L "$binary" | tail -n +2 | grep -E '^[[:space:]]+(/opt/homebrew/|/usr/local/|/nix/store/)'; then
+      echo "Unbundled local dependency: $binary" >&2; exit 1
+    fi
+    lipo -archs "$binary" | grep -qw arm64
+  done
+  brew list --versions > "$APP/Contents/Resources/homebrew-build-versions.txt"
+  brew info --json=v2 mpv ffmpeg > "$APP/Contents/Resources/homebrew-media-formulas.json"
+else
 # Point the executable at the bundled libmpv instead of Homebrew's, and resolve @rpath dependencies inside the app.
 OLD="$(otool -L "$EXE" | awk '/libmpv/ {print $1; exit}')"
 install_name_tool -change "$OLD" "@rpath/libmpv.dylib" "$EXE"
@@ -73,6 +91,8 @@ install_name_tool -add_rpath "@executable_path/../Frameworks" "$EXE"
 for f in "$APP"/Contents/Frameworks/*.dylib; do
   for rp in $(otool -l "$f" | awk '/path \/nix\/store/ {print $2}'); do install_name_tool -delete_rpath "$rp" "$f"; done
 done
+
+fi
 
 # App icon: use the custom SandokEldonia icon.
 CUSTOM_ICON="${CUSTOM_ICON:-$(cd "$(dirname "$0")" && pwd)/icon/SandokEldonia.icns}"   # CUSTOM_ICON=/path/to.icns overrides
@@ -101,6 +121,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 sed -i '' -e "s/__VERSION__/$VERSION/g" -e "s/__BUILD__/$BUILD_NUMBER/g" "$APP/Contents/Info.plist"
+if [ "$BREW_MPV" = 1 ]; then
+  /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion 15.0" "$APP/Contents/Info.plist"
+fi
 # every Resources/<lang>.lproj folder is a UI language macOS may pick
 LOCS="$(cd Sources/IPTVMac/Resources && for d in *.lproj; do printf '<string>%s</string>' "${d%.lproj}"; done)"
 sed -i '' "s|__LOCALIZATIONS__|$LOCS|" "$APP/Contents/Info.plist"

@@ -35,3 +35,49 @@ jobs:
           name: SandokEldonia-recovery-preview
           path: build/SandokEldonia-recovery-preview.zip
           retention-days: 7
+  modern-mpv-preview:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install modern MPV and bundler
+        run: |
+          test "$(uname -m)" = arm64
+          brew install mpv pkgconf dylibbundler
+          mpv --version
+      - name: Build a separate modern MPV preview
+        run: |
+          IPTVMAC_USE_BREW_MPV=1 IPTVMAC_OUT_DIR=build/modern ./scripts/make-app.sh
+          build/modern/IPTVMac.app/Contents/MacOS/IPTVMac --selftest | tee build/modern/selftest.txt
+          grep -Eq 'mpv 0\.4[2-9]' build/modern/selftest.txt
+          ditto -c -k --keepParent build/modern/IPTVMac.app build/SandokEldonia-modern-mpv-preview.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SandokEldonia-modern-mpv-preview
+          path: build/SandokEldonia-modern-mpv-preview.zip
+          retention-days: 7
+  vlc-preview:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          test "$(uname -m)" = arm64
+          brew install mpv pkgconf
+      - name: Fetch pinned VideoLAN framework and assemble dual-engine preview
+        run: |
+          VLC_FRAMEWORK="$(bash scripts/fetch-vlckit-preview.sh)"
+          IPTVMAC_VLCKIT_FRAMEWORK="$VLC_FRAMEWORK" IPTVMAC_OUT_DIR=build/dual ./scripts/make-app.sh
+          build/dual/IPTVMac.app/Contents/MacOS/IPTVMac --selftest
+          build/dual/IPTVMac.app/Contents/MacOS/IPTVMac --selftest-vlc
+          ditto -c -k --keepParent build/dual/IPTVMac.app build/SandokEldonia-dual-engine-preview.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SandokEldonia-dual-engine-preview
+          path: build/SandokEldonia-dual-engine-preview.zip
+          retention-days: 7

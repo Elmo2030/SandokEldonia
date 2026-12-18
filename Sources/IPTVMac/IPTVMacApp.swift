@@ -69,6 +69,9 @@ struct IPTVMacApp: App {
         Self.migrateOldPreferences()
         // The self test must not open (and migrate) the user's real database first, so the model is created after it.
         if CommandLine.arguments.contains("--selftest") { SelfTest.run() }
+        #if SANDOK_VLC && canImport(VLCKit)
+        if CommandLine.arguments.contains("--selftest-vlc") { SelfTest.runVLC() }
+        #endif
         _model = State(initialValue: AppModel())
         NSApplication.shared.setActivationPolicy(.regular)
         Appearance.apply(UserDefaults.standard.string(forKey: "appearance"))

@@ -1,5 +1,8 @@
 import Foundation
 import IPTVPlayer
+#if SANDOK_VLC && canImport(VLCKit)
+import VLCKit
+#endif
 
 /// `IPTVMac --selftest`: plays a generated 3 s silent WAV with the bundled libmpv and exits 0 on success.
 /// Proves the shipped engine loads, opens a file and advances its clock on this Mac, without a stream or a window.
@@ -28,6 +31,28 @@ enum SelfTest {
         p.shutdown()
         return (version, pos)
     }
+
+    #if SANDOK_VLC && canImport(VLCKit)
+    /// Test the actual shipped VLC library, not merely the MPV executable.
+    static func runVLC() -> Never {
+        let wav = FileManager.default.temporaryDirectory.appendingPathComponent("sandok-vlc-test-\(UUID().uuidString).wav")
+        try? silentWAV(seconds: 4).write(to: wav)
+        let player = VLCMediaPlayer()
+        player.media = VLCMedia(url: wav)
+        player.play()
+        var pos = 0
+        for _ in 0..<100 {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+            let time: VLCTime? = player.time
+            pos = Int(time?.intValue ?? 0)
+            if pos > 500 { break }
+        }
+        player.stop()
+        try? FileManager.default.removeItem(at: wav)
+        print("vlc-selftest: time-ms=\(pos)")
+        exit(pos > 500 ? 0 : 1)
+    }
+    #endif
 
     /// 8 kHz mono 16-bit PCM silence.
     static func silentWAV(seconds: Int) -> Data {

@@ -10,6 +10,9 @@ Scope: macOS Apple Silicon first. No Windows/iOS/Android/TV ports and no Apple n
 ## Milestone 2: series
 - Adapted SkipMarks, SkipLogic, SeriesPrefs, SeriesPrefsKeeper and SkipControls from parent Goelir/IPTVMac v0.9.10 (GPL-3.0, https://github.com/Goelir/IPTVMac/tree/v0.9.10), retaining source attribution. App wiring and profile-scoped UserDefaults storage adapted for SandokEldonia. Added manual markers, skip button and S shortcut; remembers speed and language/off, not track number. Tests included. Pending macOS build/real visual check.
 
+## Milestone 3: engine build experiments
+- Two distinct macOS 15 preview jobs: Homebrew mpv 0.42+ dependency bundle audited for remaining build-machine libraries, and MPV 0.36 + official VLCKit 3.7.3 (SHA256 from CocoaPods Specs). Both require bundled self-tests, VLC also plays an actual local WAV. These are build experiments, not yet validated, and must not be merged/released as official builds. Dependency manifests, complete license and source distribution, minimum deployment version, real stream testing, VLC/MPV combination and engine preference still need review.
+
 ## Next milestones (not yet complete)
 1. Playback: diagnose final provider response, package and self-test a modern libmpv with a reproducible dependency and license manifest; validate bundled arm64 VLCKit and fallback playback (no parallel provider sessions), add engine choice and local per-source preference only after real successful playback.
 2. Series follow-up: remove from continue watching, favorites sorting.

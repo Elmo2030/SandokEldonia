@@ -73,6 +73,25 @@ fi
 if [ "$BREW_MPV" = 1 ]; then
   if [ -n "$VLC_FRAMEWORK" ]; then echo "Test the modern-MPV and VLC bundles separately first." >&2; exit 1; fi
   dylibbundler -b -x "$EXE" -d "$APP/Contents/Frameworks/" -p '@executable_path/../Frameworks/' -s "$(brew --prefix)/lib"
+  # dylibbundler can rewrite distinct old LC_RPATH commands to the same path.
+  # dyld on macOS 15 rejects duplicate LC_RPATHs even in a correctly signed library.
+  # Remove duplicate commands while preserving one occurrence, before final signing.
+  rpaths() { otool -l "$1" | awk '/cmd LC_RPATH$/ { nextpath=1; next } nextpath && $1=="path" { sub(/^[[:space:]]*path[[:space:]]+/, ""); sub(/[[:space:]]+\(offset[[:space:]][0-9]+\)$/, ""); print; nextpath=0 }'; }
+  for binary in "$EXE" "$APP"/Contents/Frameworks/*.dylib; do
+    duplicates="$(rpaths "$binary" | sort | uniq -d)"
+    while IFS= read -r rp; do
+      [ -n "$rp" ] || continue
+      count="$(rpaths "$binary" | grep -Fxc -- "$rp" || true)"
+      while [ "$count" -gt 1 ]; do
+        install_name_tool -delete_rpath "$rp" "$binary"
+        newcount="$(rpaths "$binary" | grep -Fxc -- "$rp" || true)"
+        if [ "$newcount" -ge "$count" ]; then echo "Could not remove duplicate rpath from $binary" >&2; exit 1; fi
+        count="$newcount"
+      done
+      if [ "$count" -eq 0 ]; then install_name_tool -add_rpath "$rp" "$binary"; fi
+    done <<< "$duplicates"
+    if [ -n "$(rpaths "$binary" | sort | uniq -d)" ]; then echo "Duplicate rpaths remain in $binary" >&2; exit 1; fi
+  done
   # A runner's Homebrew install must not accidentally satisfy an unbundled dependency.
   for binary in "$EXE" "$APP"/Contents/Frameworks/*.dylib; do
     if otool -L "$binary" | tail -n +2 | grep -E '^[[:space:]]+(/opt/homebrew/|/usr/local/|/nix/store/)'; then

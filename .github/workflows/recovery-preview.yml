@@ -35,6 +35,16 @@ jobs:
           name: SandokEldonia-recovery-preview
           path: build/SandokEldonia-recovery-preview.zip
           retention-days: 7
+      - name: Check public Cairo Quran HLS feed (non-blocking)
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          URL='https://service.webvideocore.net/CL1olYogIrDWvwqiIKK7eCxOS4PStqG9DuEjAr2ZjZQtvS3d4y9r0cvRhvS17SGN/a_7a4vuubc6mo8.m3u8'
+          curl --proto '=https' --proto-redir '=https' -fsSL --max-time 20 "$URL" -o /tmp/sandok-quran.m3u8
+          grep -q '^#EXTM3U' /tmp/sandok-quran.m3u8
+          mpv --no-config --no-video --ao=null --length=4 --network-timeout=12 "$URL" > /tmp/sandok-quran-mpv.log 2>&1
+          grep -F 'AO: [null]' /tmp/sandok-quran-mpv.log
+          echo "Runner decoded Cairo HLS audio successfully (no listening output)"
   modern-mpv-preview:
     runs-on: macos-15
     timeout-minutes: 30

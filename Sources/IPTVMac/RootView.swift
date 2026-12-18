@@ -39,6 +39,7 @@ struct RootView: View {
     @State private var pinRequest: PinRequest?
     @State private var showProfiles = false
     @State private var showKidsChooser = false
+    @State private var showEPG = false
 
     private var homeVisible: Bool { showingHome && model.selectedCategory == "__all" && model.searchText.isEmpty }
 
@@ -91,12 +92,13 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $showProfiles) { ProfilesSheet() }
+        .sheet(isPresented: $showEPG) { ProgramGuideView(channels: model.results.filter { $0.type == .live }, profileID: model.profile.id) }
         .confirmationDialog(assistText("Choose a kids profile", "اختر ملف الأطفال"), isPresented: $showKidsChooser, titleVisibility: .visible) {
             ForEach(model.profiles.filter(\.kids)) { p in Button(p.name) { choose(p) } }
             Button(L("common.cancel"), role: .cancel) {}
         }
         .onChange(of: wonderBoxHome) { _, enabled in columns = enabled && homeVisible ? .detailOnly : .all }
-        .onChange(of: model.profile.id) { _, _ in showRadio = false; model.generalRadio.stop(); showingHome = true; columns = wonderBoxHome ? .detailOnly : .all }
+        .onChange(of: model.profile.id) { _, _ in showRadio = false; showEPG = false; model.generalRadio.stop(); showingHome = true; columns = wonderBoxHome ? .detailOnly : .all }
         .sheet(isPresented: $showRadio) { RadioView(profileID: model.profile.id ?? 1, playback: model.generalRadio, beforePlay: { model.quranRadio.stop(); if model.playing != nil { model.stopPlayback() } }) }
         .sheet(isPresented: $model.showGuide) { OnboardingView(isFirstRun: false) }
         .sheet(item: $model.openSeries) { SeriesView(series: $0) }
@@ -301,6 +303,13 @@ struct RootView: View {
                     if (!wonderBoxHome || showsPlayer(model.wrappedValue)) && !model.wrappedValue.profile.kids {
                         Button { model.wrappedValue.quranRadio.stop(); model.wrappedValue.stopPlayback(); showRadio = true } label: { Image(systemName: "radio.fill") }
                             .help(assistText("Internet radio", "راديو الإنترنت")).accessibilityLabel(assistText("Internet radio", "راديو الإنترنت"))
+                    }
+                }
+                ToolbarItem {
+                    if model.wrappedValue.tab == .live && !model.wrappedValue.profileSwitchInProgress {
+                        Button { showEPG = true } label: { Image(systemName: "calendar.badge.clock") }
+                            .help(assistText("TV programme guide", "دليل البرامج التلفزيونية"))
+                            .accessibilityLabel(assistText("TV programme guide", "دليل البرامج التلفزيونية"))
                     }
                 }
                 ToolbarItem {

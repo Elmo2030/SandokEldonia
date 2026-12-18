@@ -51,6 +51,7 @@ import IPTVPlayer
 
 struct RadioView: View {
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("wonderBoxHome") private var wonderBoxHome = true
     let profileID: Int64
     let playback: RadioPlayback
     let beforePlay: () -> Void
@@ -105,6 +106,7 @@ struct RadioView: View {
                 Spacer()
                 Button(L("player.close")) { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding(20)
+            if wonderBoxHome { WonderRadioDial(volume: playback.volume).padding(.horizontal, 20).padding(.bottom, 10) }
             HStack(spacing: 12) {
                 TextField(assistText("Search stations…", "ابحث عن محطة…"), text: $name)
                     .textFieldStyle(.roundedBorder).onSubmit { Task { await search() } }

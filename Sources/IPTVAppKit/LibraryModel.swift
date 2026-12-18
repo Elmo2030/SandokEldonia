@@ -464,6 +464,19 @@ open class LibraryModel {
     }
 
     /// Keeps `schedule` fresh for the live channel being watched; ends when the calling task is cancelled.
+    /// Explicit guide browsing: bounded per-channel request and no video connection.
+    public func guideEntries(for item: Item, limit: Int = 12) async -> [EPGEntry] {
+        guard item.type == .live else { return [] }
+        let limit = min(max(limit, 1), 24)
+        if playlist(id: item.accountId)?.kind == .m3u, let channel = item.epgChannelId {
+            return (try? await db.dbQueue.read { try GuideStore.entries($0, accountId: item.accountId, channel: channel, limit: limit) }) ?? []
+        }
+        if let urls = xtreamURLs(for: item.accountId) {
+            return (try? await XtreamClient(urls: urls).epgShort(streamId: item.streamId, limit: limit)) ?? []
+        }
+        return []
+    }
+
     public func watchSchedule(of item: Item) async {
         schedule = []
         guard item.type == .live else { return }

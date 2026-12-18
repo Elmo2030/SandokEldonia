@@ -224,8 +224,51 @@ struct WonderNavigationBar: View {
     }
 }
 
+/// A fabric-shaped, non-interactive curtain; it opens briefly when entering Home.
+private struct WonderCurtainShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width, h = rect.height
+        var p = Path()
+        p.move(to: .zero)
+        p.addLine(to: CGPoint(x: w, y: 0))
+        p.addQuadCurve(to: CGPoint(x: w * 0.55, y: h * 0.60), control: CGPoint(x: w * 0.98, y: h * 0.35))
+        p.addQuadCurve(to: CGPoint(x: w * 0.85, y: h), control: CGPoint(x: w * 0.42, y: h * 0.84))
+        p.addLine(to: CGPoint(x: 0, y: h))
+        p.closeSubpath()
+        return p
+    }
+}
+
+private struct WonderCurtain: View {
+    var body: some View {
+        GeometryReader { g in
+            let shape = WonderCurtainShape()
+            ZStack {
+                LinearGradient(colors: [WonderPalette.deep, WonderPalette.vermilion, WonderPalette.deep, WonderPalette.red, WonderPalette.deep],
+                               startPoint: .leading, endPoint: .trailing)
+                Canvas { context, size in
+                    for i in 0..<9 {
+                        let x = size.width * CGFloat(i) / 8
+                        var fold = Path()
+                        fold.move(to: CGPoint(x: x, y: 0))
+                        fold.addQuadCurve(to: CGPoint(x: x * 0.8, y: size.height),
+                                          control: CGPoint(x: x * 0.4, y: size.height * 0.63))
+                        context.stroke(fold, with: .color(.black.opacity(0.18)), lineWidth: 1.2)
+                    }
+                }
+                shape.stroke(WonderPalette.brass.opacity(0.9), lineWidth: 1.6)
+            }
+            .clipShape(shape)
+            .frame(width: g.size.width, height: g.size.height)
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
 struct WonderHomeView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var curtainOpen = false
     let onTab: (ItemType) -> Void
     let onRadio: () -> Void
     let onKids: () -> Void
@@ -276,6 +319,12 @@ struct WonderHomeView: View {
         }
         .background(WonderWood())
         .task { model.loadHomeRows() }
+        .task {
+            if reduceMotion { curtainOpen = true; return }
+            try? await Task.sleep(for: .milliseconds(120))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.65)) { curtainOpen = true }
+        }
     }
 
     private var hero: some View {
@@ -308,6 +357,16 @@ struct WonderHomeView: View {
         .frame(height: 252)
         .environment(\.layoutDirection, .leftToRight)
         .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            GeometryReader { geo in
+                HStack(spacing: 0) {
+                    WonderCurtain().frame(width: curtainOpen ? 33 : geo.size.width * 0.55)
+                    Spacer(minLength: 0)
+                    WonderCurtain().scaleEffect(x: -1, y: 1).frame(width: curtainOpen ? 33 : geo.size.width * 0.55)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }.clipped().allowsHitTesting(false).accessibilityHidden(true)
+        }
         .overlay(alignment: .top) { WonderTrim().padding(.horizontal, 3) }
         .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(WonderPalette.brass, lineWidth: 2) }
         .shadow(color: .black.opacity(0.45), radius: 8, y: 4)
@@ -387,5 +446,41 @@ private struct WonderShelfCard: View {
             Button(model.isOnWatchlist(item) ? L("watch.remove") : L("watch.add")) { model.toggleWatchlist(item) }
         }
         .accessibilityLabel(item.name)
+    }
+}
+
+/// Vintage radio decoration with a truthful needle driven by the actual volume.
+struct WonderRadioDial: View {
+    let volume: Double
+    var body: some View {
+        HStack(spacing: 14) {
+            WonderImage(asset: "radio", fallback: "radio.fill")
+                .frame(width: 98, height: 58).clipShape(RoundedRectangle(cornerRadius: 7))
+            VStack(alignment: .leading, spacing: 5) {
+                Text(assistText("Volume", "مستوى الصوت") + "  " + String(Int(volume)) + "%")
+                    .font(.caption.weight(.semibold)).foregroundStyle(WonderPalette.cream)
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 3).fill(WonderPalette.darkGold)
+                        Canvas { context, size in
+                            for i in 0...20 {
+                                let x = CGFloat(i) / 20 * size.width
+                                var p = Path()
+                                p.move(to: CGPoint(x: x, y: size.height - 3))
+                                p.addLine(to: CGPoint(x: x, y: i.isMultiple(of: 5) ? 4 : 10))
+                                context.stroke(p, with: .color(WonderPalette.cream.opacity(0.8)), lineWidth: i.isMultiple(of: 5) ? 1.6 : 0.7)
+                            }
+                        }
+                        Rectangle().fill(WonderPalette.saffron).frame(width: 3)
+                            .offset(x: min(max(0, geo.size.width - 3), max(0, (geo.size.width - 3) * CGFloat(volume / 100))))
+                    }
+                }
+                .frame(height: 24)
+            }
+        }
+        .padding(9)
+        .background(WonderPalette.deep, in: RoundedRectangle(cornerRadius: 9))
+        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(WonderPalette.brass, lineWidth: 1) }
+        .accessibilityHidden(true) // the existing accessible volume slider controls this value
     }
 }

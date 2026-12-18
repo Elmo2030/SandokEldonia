@@ -2,6 +2,13 @@
 
 > Single source of truth for progress. Read this file first after any pause or context loss, update it after every task or notable action, then continue from "Next action".
 
+## SandokEldonia experimental branch — 2026-12-18
+
+- User approved a separate branch, not a merge or release. Work on `codex/smart-playback-recovery`.
+- Added bounded format-specific MPV compatibility recovery, on-demand privacy-preserving HTTP probe, tests, and an opt-in in-app VLCKit path conditional on a separately supplied macOS framework.
+- Build/test blocked here: Linux workspace has no Swift/macOS SDK, no vetted VLC framework. MPV version upgrade pending compatible verified binary. See `docs/smart-playback-recovery.md` for verification and next actions.
+- Next: compile/test both configurations on Apple Silicon, check privacy and single-connection behavior with the user's failing title, verify dependencies/signing, then request review before any merge or release.
+
 ## Goal
 Native macOS IPTV app (Xtream Codes + M3U), Televizo-style: fast FTS search, built-in libmpv player with subtitles, catch-up, floating Picture-in-Picture, he/en/ar UI, GPL-3.0, delivered as a self-contained `IPTVMac.dmg` via GitHub Release.
 

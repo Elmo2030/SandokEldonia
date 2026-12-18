@@ -11,6 +11,7 @@
 #   IPTVMAC_SWIFT_ARGS="..."     extra arguments of `swift build` (the App Store build passes -Xswiftc -DAPPSTORE and its own --scratch-path)
 #   IPTVMAC_BUILD_NUMBER=n       CFBundleVersion (default: the version, as before)
 #   IPTVMAC_SKIP_SIGN=1          leave the bundle unsigned: the caller signs it
+#   IPTVMAC_VLCKIT_FRAMEWORK=/absolute/path/VLCKit.framework  experimental macOS-only VLC fallback
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export PATH="/opt/homebrew/bin:$PATH"
@@ -20,6 +21,18 @@ VERSION="${IPTVMAC_VERSION:-$(cat VERSION)}"
 OUT="${IPTVMAC_OUT_DIR:-build}"
 BUILD_NUMBER="${IPTVMAC_BUILD_NUMBER:-$VERSION}"
 read -r -a SWIFT_ARGS <<< "${IPTVMAC_SWIFT_ARGS:-}"
+VLC_FRAMEWORK="${IPTVMAC_VLCKIT_FRAMEWORK:-}"
+if [ -n "$VLC_FRAMEWORK" ]; then
+  if [ "$(basename "$VLC_FRAMEWORK")" != "VLCKit.framework" ] || [ ! -f "$VLC_FRAMEWORK/VLCKit" ]; then
+    echo "Supply an unpacked macOS VLCKit.framework (not MobileVLCKit)." >&2; exit 1
+  fi
+  VLC_PARENT="$(cd "$(dirname "$VLC_FRAMEWORK")" && pwd)"
+  VLC_FRAMEWORK="$VLC_PARENT/VLCKit.framework"
+  if ! lipo -archs "$VLC_FRAMEWORK/VLCKit" | grep -qw arm64; then
+    echo "VLCKit must support arm64." >&2; exit 1
+  fi
+  SWIFT_ARGS+=(-Xswiftc -DSANDOK_VLC -Xswiftc -F -Xswiftc "$VLC_PARENT" -Xlinker -F -Xlinker "$VLC_PARENT" -Xlinker -framework -Xlinker VLCKit)
+fi
 MK_VERSION=v0.7.3
 MK_NAME="libmpv-libs_${MK_VERSION}_macos-arm64-video-full"
 MK_SHA256=9bb168ec908b4801f4231f411e3278a0aea644a2b03ce375c880d2813ab7f949
@@ -41,6 +54,16 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Framewor
 cp "$BIN/IPTVMac" "$EXE"
 cp -R "$BIN/IPTVMac_IPTVMac.bundle" "$APP/Contents/Resources/"
 cp "$VENDOR/$MK_NAME"/*.dylib "$APP/Contents/Frameworks/"
+if [ -n "$VLC_FRAMEWORK" ]; then
+  ditto "$VLC_FRAMEWORK" "$APP/Contents/Frameworks/VLCKit.framework"
+  VLC_LINK="$(otool -L "$EXE" | awk '/VLCKit.framework\// {print $1; exit}')"
+  if [ -z "$VLC_LINK" ]; then
+    echo "Experimental VLC framework wasn't linked." >&2; exit 1
+  fi
+  if [[ "$VLC_LINK" != @rpath/* ]]; then
+    install_name_tool -change "$VLC_LINK" "@rpath/VLCKit.framework/${VLC_LINK#*VLCKit.framework/}" "$EXE"
+  fi
+fi
 
 # Point the executable at the bundled libmpv instead of Homebrew's, and resolve @rpath dependencies inside the app.
 OLD="$(otool -L "$EXE" | awk '/libmpv/ {print $1; exit}')"
@@ -97,6 +120,9 @@ if [ "$IDENTITY" != "-" ] || [ -n "${IPTVMAC_HARDENED:-}" ]; then
     # It proves nothing else breaks under the hardened runtime; the real Team ID signing needs no exception.
     ENT="$(mktemp)"; trap 'rm -f "$ENT"' EXIT
     printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>com.apple.security.cs.disable-library-validation</key><true/></dict></plist>' > "$ENT"
+  fi
+  if [ -n "$VLC_FRAMEWORK" ]; then
+    codesign "${FLAGS[@]}" --deep "$APP/Contents/Frameworks/VLCKit.framework"
   fi
   codesign "${FLAGS[@]}" --entitlements "$ENT" "$APP"
   codesign --verify --strict --deep "$APP"

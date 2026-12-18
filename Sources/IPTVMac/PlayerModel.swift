@@ -22,6 +22,12 @@ final class PlayerModel {
     private var ticks = 0
     private var closed = false
     private var retryPending = false
+    private(set) var compatibilityMode = false
+    private(set) var attemptedCompatibility = false
+    private(set) var analysis: StreamProbeResult?
+    private(set) var analyzing = false
+    private(set) var alternateActive = false
+    @ObservationIgnored private var probeTask: Task<Void, Never>?
     private var lastPos = 0.0
     var onSaveProgress: ((Double, Double, _ background: Bool) -> Void)?
     /// Called when a movie/episode reaches its end (true) and when it leaves the end again, e.g. after a seek back (false).
@@ -87,6 +93,7 @@ final class PlayerModel {
         wasAtEnd = true   // the old file may still report its end for a tick; only a real false -> true change counts
         if new.isLive { liveRequest = nil }
         request = new; retries = 0; error = nil; position = 0; duration = 0; lastPos = 0; retryPending = false
+        resetAssist()
         preview.reset()
         setSpeed(1)
         mpv.load(new.url, start: new.start)
@@ -100,7 +107,7 @@ final class PlayerModel {
     }
 
     private func handleFailure() {
-        guard !closed, !retryPending else { return }
+        guard !closed, !retryPending, !alternateActive else { return }
         switch PlaybackRetry.decide(isLive: request.isLive, attempt: retries, position: position, requestedStart: request.start) {
         case .retry(let delay, let start):
             retries += 1
@@ -116,6 +123,11 @@ final class PlayerModel {
                 self.mpv.load(self.request.url, start: start)
             }
         case .giveUp:
+            if PlaybackCompatibilityPolicy.shouldTry(isLive: request.isLive, position: position,
+                                                       alreadyTried: attemptedCompatibility, error: mpv.lastError) {
+                tryCompatibility()
+                return
+            }
             error = [L("player.error"), mpv.lastError].compactMap { $0 }.joined(separator: ": ")
         }
     }
@@ -123,12 +135,73 @@ final class PlayerModel {
     /// For "Copy diagnostics" on the error screen: no account, password or token in it.
     var diagnostics: String {
         let v = ProcessInfo.processInfo.operatingSystemVersion
-        return PlaybackDiagnostics.report(
+        let base = PlaybackDiagnostics.report(
             kind: request.isLive ? "live" : (request.item?.type.rawValue ?? "video"), url: request.url,
             position: position, duration: duration, retries: retries, error: mpv.lastError,
             appVersion: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?",
             system: "macOS \(v.majorVersion).\(v.minorVersion)")
+        let engine = mpv.string("mpv-version") ?? "unknown"
+        return base + "\nEngine: \(engine)\nCompatibility: \(compatibilityMode ? "yes" : "no")" +
+            (analysis.map { "\nProbe: \($0.summary)" } ?? "")
     }
+
+    private func resetAssist() {
+        probeTask?.cancel(); probeTask = nil; analyzing = false; analysis = nil
+        attemptedCompatibility = false; compatibilityMode = false; alternateActive = false
+        mpv.setCompatibilityMode(false)
+    }
+
+    func tryCompatibility() {
+        guard !closed, !alternateActive, !analyzing, !request.isLive, !attemptedCompatibility else { return }
+        probeTask?.cancel(); probeTask = nil; analyzing = false
+        attemptedCompatibility = true; compatibilityMode = true
+        loadGen += 1; retryPending = false; error = nil
+        let start = position > 0 ? position : request.start
+        lastPos = start
+        preview.release()
+        mpv.setCompatibilityMode(true)
+        mpv.load(request.url, start: start)
+    }
+
+    /// Probe only after playback has failed, on explicit user request. A
+    /// provider that permits one connection must not get a parallel stream.
+    func analyzeStream() {
+        guard !closed, !alternateActive, !analyzing, error != nil else { return }
+        analyzing = true; analysis = nil
+        saveIfLoaded(background: true)
+        preview.release()
+        mpv.stop()
+        let url = request.url
+        let gen = loadGen
+        probeTask = Task { [weak self] in
+            let result = await StreamProbe.analyze(url)
+            guard let self, !Task.isCancelled, !self.closed, self.loadGen == gen else { return }
+            self.analysis = result; self.analyzing = false; self.probeTask = nil
+        }
+    }
+
+    /// The experimental secondary engine owns playback exclusively until
+    /// its view closes. Never save MPV's stopped position over its progress.
+    func beginAlternate() -> Double? {
+        guard !closed, !alternateActive, !analyzing, !request.isLive, error != nil else { return nil }
+        probeTask?.cancel(); probeTask = nil; analyzing = false
+        loadGen += 1; retryPending = false
+        let start = position > 0 ? position : request.start
+        saveIfLoaded(background: true)
+        alternateActive = true
+        preview.release()
+        mpv.stop()
+        return start
+    }
+
+    func alternateProgress(_ time: Double, _ length: Double) {
+        guard !closed, alternateActive, time.isFinite, time > 0 else { return }
+        position = time; duration = max(0, length.isFinite ? length : 0)
+        saveIfLoaded(background: true)
+    }
+
+    func endAlternate() { alternateActive = false }
+
 
     func toggleMute() { mpv.setProperty("mute", mpv.flag("mute") ? "no" : "yes") }
     func changeVolume(up: Bool) {
@@ -137,7 +210,8 @@ final class PlayerModel {
     }
 
     func retry() {
-        guard !closed else { return }
+        guard !closed, !alternateActive, !analyzing else { return }
+        resetAssist()
         loadGen += 1; retries = 0; retryPending = false; error = nil
         let start = request.isLive ? 0 : (position > 0 ? position : request.start)
         position = 0; lastPos = 0
@@ -153,6 +227,7 @@ final class PlayerModel {
         }
         let left = sleepTimer.remainingMinutes(now: now)
         if left != sleepMinutesLeft { sleepMinutesLeft = left }
+        guard !alternateActive else { return }
         position = mpv.double("time-pos") ?? position
         if request.isLive {
             if position > lastPos + 0.5 { retries = 0; lastPos = position }   // playing again: the next drop gets fresh retries
@@ -180,6 +255,7 @@ final class PlayerModel {
     func close() {
         guard !closed else { return }
         closed = true
+        probeTask?.cancel(); probeTask = nil
         saveIfLoaded()
         if let a = activity { ProcessInfo.processInfo.endActivity(a); activity = nil }
         timer?.invalidate(); timer = nil

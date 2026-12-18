@@ -28,6 +28,12 @@ struct PlayerScreen: View {
     let request: PlayRequest
     let pm: PlayerModel
     @State private var showCatchup = false
+#if SANDOK_VLC && canImport(VLCKit)
+    @State private var showAlternate = false
+    @State private var alternateStart = 0.0
+    @State private var offeredAlternate = false
+    @AppStorage("autoVLCFallback") private var autoVLCFallback = false
+#endif
     @State private var importing = false
     @FocusState private var focused: Bool
     @State private var showBars = true
@@ -54,13 +60,37 @@ struct PlayerScreen: View {
                     Text(err).foregroundStyle(.white)
                     Text(L("player.errorHint")).font(.caption).foregroundStyle(.white.opacity(0.7))
                     HStack(spacing: 10) {
-                        Button(L("player.retry")) { pm.retry() }
+                        Button(L("player.retry")) { pm.retry() }.disabled(pm.analyzing)
+                        if !request.isLive && !pm.attemptedCompatibility {
+                            Button(assistText("Compatibility mode", "وضع التوافق")) { pm.tryCompatibility() }.disabled(pm.analyzing)
+                        }
+                        Button(assistText("Analyze stream", "تحليل رابط التشغيل")) { pm.analyzeStream() }
+                            .disabled(pm.analyzing)
+#if SANDOK_VLC && canImport(VLCKit)
+                        if !request.isLive {
+                            Button(assistText("Try VLC", "جرّب محرك VLC")) { openAlternate() }.disabled(pm.analyzing)
+                        }
+#endif
                         Button(L("player.copyDiagnostics")) {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(pm.diagnostics, forType: .string)
                         }
                     }
+                    if pm.analyzing {
+                        ProgressView().controlSize(.small)
+                    }
+                    if let result = pm.analysis {
+                        Text(result.summary).font(.caption).foregroundStyle(.white)
+                            .multilineTextAlignment(.center).padding(.horizontal)
+                    }
+#if SANDOK_VLC && canImport(VLCKit)
+                    if !request.isLive {
+                        Toggle(assistText("Automatically try VLC on format errors", "جرّب VLC تلقائيًا عند أخطاء الصيغة"), isOn: $autoVLCFallback)
+                            .toggleStyle(.checkbox).foregroundStyle(.white)
+                    }
+#endif
                 }
+                .padding()
             }
             if let next = model.upNext {
                 VStack {
@@ -155,6 +185,17 @@ struct PlayerScreen: View {
                 }
             }
         }
+#if SANDOK_VLC && canImport(VLCKit)
+        .sheet(isPresented: $showAlternate, onDismiss: { pm.endAlternate() }) {
+            VLCFallbackView(request: request, resume: alternateStart,
+                            progress: { pm.alternateProgress($0, $1) })
+        }
+        .onChange(of: pm.error) {
+            if pm.error != nil && pm.position == 0 && autoVLCFallback && !offeredAlternate &&
+                PlaybackCompatibilityPolicy.isFormatError(pm.error) { openAlternate() }
+        }
+        .onChange(of: request.id) { offeredAlternate = false; showAlternate = false }
+#endif
         .task {   // SwiftUI re-applies the toolbar whenever its content changes, so keep the full-screen state enforced
             while !Task.isCancelled { model.updateToolbar(); try? await Task.sleep(for: .milliseconds(300)) }
         }
@@ -168,6 +209,15 @@ struct PlayerScreen: View {
         .onChange(of: seekActive) { if !seekActive { revealBars() } }
         .onChange(of: showSpeed) { if !showSpeed { focused = true; revealBars() } }   // the popover had the keyboard focus and the bar's hide timer
     }
+
+#if SANDOK_VLC && canImport(VLCKit)
+    private func openAlternate() {
+        guard let start = pm.beginAlternate() else { return }
+        alternateStart = start
+        offeredAlternate = true
+        showAlternate = true
+    }
+#endif
 
     /// Now / next from the channel's EPG (live channels only; empty when the provider has no guide).
     @ViewBuilder private var epgLines: some View {

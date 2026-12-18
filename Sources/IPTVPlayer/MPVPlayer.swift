@@ -23,6 +23,8 @@ public final class MPVPlayer {
     private let loopDone = DispatchSemaphore(value: 0)
     /// Set once `shutdown()` ran; every call after that is a no-op (UI timers and retry tasks can still fire).
     private var shutDown = false
+    private var originalProbeSize: String?
+    private var originalAnalyzeDuration: String?
 
     public init(subLang: String?, audioLang: String?) {
         handle = mpv_create()!
@@ -43,6 +45,8 @@ public final class MPVPlayer {
         if let s = subLang, !s.isEmpty { opt("slang", s) }
         if let a = audioLang, !a.isEmpty { opt("alang", a) }
         mpv_initialize(handle)
+        originalProbeSize = string("options/demuxer-lavf-probesize")
+        originalAnalyzeDuration = string("options/demuxer-lavf-analyzeduration")
         startEventLoop()
     }
 
@@ -86,7 +90,19 @@ public final class MPVPlayer {
         setProperty("start", start > 1 ? String(Int(start)) : "none")
         command(["loadfile", source, "replace"])
     }
+    public func stop() { command(["stop"]) }
     public func togglePause() { command(["cycle", "pause"]) }
+    /// Change probing limits for a single compatibility attempt. Restore the
+    /// original defaults on the next normal load; no demuxer is forced.
+    public func setCompatibilityMode(_ enabled: Bool) {
+        setProperty("hwdec", enabled ? "no" : "videotoolbox")
+        if let originalProbeSize {
+            setProperty("options/demuxer-lavf-probesize", enabled ? "10485760" : originalProbeSize)
+        }
+        if let originalAnalyzeDuration {
+            setProperty("options/demuxer-lavf-analyzeduration", enabled ? "10" : originalAnalyzeDuration)
+        }
+    }
     public func seek(by s: Double) { command(["seek", String(s), "relative"]) }
     public func seek(to s: Double) { command(["seek", String(s), "absolute"]) }
     public func addSubtitle(_ url: URL) { command(["sub-add", url.path, "select"]) }

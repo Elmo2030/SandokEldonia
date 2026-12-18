@@ -26,16 +26,17 @@ public final class MPVPlayer {
     private var originalProbeSize: String?
     private var originalAnalyzeDuration: String?
 
-    public init(subLang: String?, audioLang: String?) {
+    public init(subLang: String?, audioLang: String?, audioOnly: Bool = false) {
         handle = mpv_create()!
         func opt(_ k: String, _ v: String) { mpv_set_option_string(handle, k, v) }
-        opt("vo", "libmpv")
+        opt("vo", audioOnly ? "null" : "libmpv")
+        if audioOnly { opt("vid", "no") }
         opt("hwdec", "videotoolbox")
         opt("cache", "yes")
         opt("demuxer-max-bytes", String(BufferSize.normal.maxBytes))
         opt("demuxer-readahead-secs", String(BufferSize.normal.readaheadSecs))
         opt("sub-auto", "fuzzy")
-        opt("keep-open", "yes")
+        opt("keep-open", audioOnly ? "no" : "yes")
         for (k, v) in EngineOptions.hardened { opt(k, v) }
         #if DEBUG
         if let f = UserDefaults.standard.string(forKey: "mpvLogFile") {            // debug: a verbose mpv log, relative to Documents

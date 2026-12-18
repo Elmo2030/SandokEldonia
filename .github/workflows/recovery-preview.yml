@@ -24,7 +24,7 @@ jobs:
       - name: Build and run targeted recovery tests
         run: |
           ./scripts/swift.sh build
-          ./scripts/swift.sh test --filter 'streamProbe|probeUsesActualBoundedRangeRequestAgainstLoopback|compatibilityRetry'
+          ./scripts/swift.sh test --filter 'streamProbe|probeUsesActualBoundedRangeRequestAgainstLoopback|compatibilityRetry|radioDirectory'
       - name: Assemble MPV-only experimental app
         run: |
           ./scripts/make-app.sh

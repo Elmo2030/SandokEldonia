@@ -1,0 +1,18 @@
+# SandokEldonia 1.2 Mac development plan
+
+Scope: macOS Apple Silicon first. No Windows/iOS/Android/TV ports and no Apple notarization, as requested. Experimental branch only; no main merge or public release until the owner tests and approves. Do not reuse upstream updater keys or credentials.
+
+## Milestone 1: radio
+- Native integrated radio sheet, Arabic/English labels, Radio Browser worldwide directory with country, name and genre search and per-profile favorites.
+- Audio-only libmpv, station metadata when provided, volume, stop, reconnect; radio closes when the sheet is dismissed. Radio is not offered in the kids profile.
+- Public directory data and API: https://www.radio-browser.info/ and https://docs.radio-browser.info/ (no API key). Inspiration: https://github.com/SokoloffA/radiola (MIT). Original Swift implementation, no third-party code copied. Directory search does not submit IPTV credentials or click statistics. Station availability depends on third-party streams; initial URL checks are not a DNS/redirect security boundary. HTTP audio streams are not encrypted.
+
+## Next milestones (not yet complete)
+1. Playback: diagnose final provider response, package and self-test a modern libmpv with a reproducible dependency and license manifest; validate bundled arm64 VLCKit and fallback playback (no parallel provider sessions), add engine choice and local per-source preference only after real successful playback.
+2. Series: skip intro/credits markers per series, remember speed and subtitle language locally per profile, remove from continue watching, favorites sorting.
+3. Security: opt-in Keychain migration with tests/rollback; updater pinned to this repository with independently authenticated signing key (not Apple's notarization). Keep disabled until trustworthy signing material exists.
+4. Discover: opt-in TMDB and OpenSubtitles API integrations (user-supplied credentials as required, no embedded secrets), add Trakt only with authorized OAuth flow. Improve EPG across channels.
+5. Multiview 2–4 streams: explicit opt-in; check subscription connection limits, hardware and memory. Focus/audio switch; no silent extra streams.
+6. Local-network phone remote: pairing, authentication and explicit binding/stop, never expose playlist credentials; initially disabled by default.
+
+Build and test each milestone before layering more changes. Real IPTV playback, radio streaming, visual review and hardware behavior need a Mac user pass; automated tests do not prove provider availability.

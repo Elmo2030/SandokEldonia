@@ -34,6 +34,7 @@ struct RootView: View {
     @State private var catFilter = ""
     @State private var columns = NavigationSplitViewVisibility.all
     @State private var showingHome = true
+    @State private var showRadio = false
     @State private var pinRequest: PinRequest?
     @State private var showProfiles = false
 
@@ -45,7 +46,15 @@ struct RootView: View {
     var body: some View {
         @Bindable var model = model
         Group {
-            if model.accounts.isEmpty { OnboardingView(isFirstRun: true) } else { main(model: $model) }
+            if model.accounts.isEmpty {
+                VStack(spacing: 12) {
+                    OnboardingView(isFirstRun: true)
+                    if !model.profile.kids {
+                        Button { showRadio = true } label: { Label(assistText("Internet radio", "راديو الإنترنت"), systemImage: "radio.fill") }
+                            .padding(.bottom, 12)
+                    }
+                }
+            } else { main(model: $model) }
         }
         .sheet(item: $pinRequest) { request in
             switch request {
@@ -56,6 +65,7 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $showProfiles) { ProfilesSheet() }
+        .sheet(isPresented: $showRadio) { RadioView(profileID: model.profile.id ?? 1) }
         .sheet(isPresented: $model.showGuide) { OnboardingView(isFirstRun: false) }
         .sheet(item: $model.openSeries) { SeriesView(series: $0) }
         .sheet(item: $model.openInfo) { InfoSheet(item: $0) }
@@ -236,6 +246,12 @@ struct RootView: View {
                     } label: {
                         Image(systemName: model.wrappedValue.profile.kids ? "figure.and.child.holdinghands" : "person.crop.circle")
                     }.help("\(L("profile.title")): \(model.wrappedValue.profile.name)").accessibilityLabel(L("profile.title"))
+                }
+                ToolbarItem {
+                    if !model.wrappedValue.profile.kids {
+                        Button { model.wrappedValue.stopPlayback(); showRadio = true } label: { Image(systemName: "radio.fill") }
+                            .help(assistText("Internet radio", "راديو الإنترنت")).accessibilityLabel(assistText("Internet radio", "راديو الإنترنت"))
+                    }
                 }
                 ToolbarItem {
                     Button { model.wrappedValue.showDownloads = true } label: {

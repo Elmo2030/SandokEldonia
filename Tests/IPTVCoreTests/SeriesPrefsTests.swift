@@ -18,3 +18,10 @@ import Testing
     #expect(SubtitleChoice.of(lang: "", title: nil) == nil)
 }
 
+
+@Test func seriesPrefsRoundTripKeepsLanguageAndOff() throws {
+    for value in [SeriesPrefs(speed: 1.5, subtitle: .language("ara")), SeriesPrefs(subtitle: .off), SeriesPrefs()] {
+        let data = try JSONEncoder().encode(value)
+        #expect(try JSONDecoder().decode(SeriesPrefs.self, from: data) == value)
+    }
+}

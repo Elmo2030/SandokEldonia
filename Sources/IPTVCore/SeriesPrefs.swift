@@ -13,7 +13,7 @@ public struct SeriesPrefs: Codable, Equatable, Sendable {
     public var isEmpty: Bool { speed == nil && subtitle == nil }
 }
 
-public enum SubtitleChoice: Equatable, Sendable {
+public enum SubtitleChoice: Codable, Equatable, Sendable {
     case off
     /// The language of the track, as the player reports it ("eng", "heb"), or its title when it has no language.
     case language(String)

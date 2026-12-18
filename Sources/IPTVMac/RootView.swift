@@ -108,6 +108,9 @@ struct RootView: View {
         .task {
             while !Task.isCancelled {
                 model.quranRadio.update()
+                if let station = model.quranRadio.station, model.quranRadio.isConnected {
+                    model.rememberQuranStation(station, connected: true)
+                }
                 try? await Task.sleep(for: .seconds(1))
             }
         }

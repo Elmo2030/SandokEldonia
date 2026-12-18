@@ -65,7 +65,7 @@ jobs:
         run: |
           IPTVMAC_USE_BREW_MPV=1 IPTVMAC_OUT_DIR=build/modern ./scripts/make-app.sh
           build/modern/IPTVMac.app/Contents/MacOS/IPTVMac --selftest | tee build/modern/selftest.txt
-          grep -Eq 'mpv 0\.4[2-9]' build/modern/selftest.txt
+          grep -Eq 'mpv v?0\.4[2-9]' build/modern/selftest.txt
           ditto -c -k --keepParent build/modern/IPTVMac.app build/SandokEldonia-modern-mpv-preview.zip
           bash scripts/test-relocated-app.sh build/SandokEldonia-modern-mpv-preview.zip
       - uses: actions/upload-artifact@v4

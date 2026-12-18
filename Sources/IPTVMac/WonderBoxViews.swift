@@ -207,7 +207,7 @@ struct WonderNavigationBar: View {
         let title = assistText("Quran Radio", "إذاعة القرآن الكريم")
         return Button { model.toggleQuranRadio() } label: {
             HStack(spacing: 6) {
-                Circle().fill(station.failed ? .orange : station.isActive ? .green : WonderPalette.brass.opacity(0.5)).frame(width: 7, height: 7)
+                Circle().fill(station.failed ? .red : station.isConnected ? .green : station.isActive ? .orange : WonderPalette.brass.opacity(0.5)).frame(width: 7, height: 7)
                 Text(title).font(.system(size: 13, weight: .semibold))
                 Image(systemName: station.isActive ? "stop.fill" : "book.closed.fill")
             }

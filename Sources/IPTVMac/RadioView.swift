@@ -6,6 +6,8 @@ import IPTVPlayer
 @MainActor @Observable final class RadioPlayback {
     private var engine: MPVPlayer?
     private var generation = 0
+    private var lookupTask: Task<Void, Never>?
+    private(set) var isConnected = false
     var station: RadioStation?
     var status = ""
     var nowPlaying = ""
@@ -13,6 +15,20 @@ import IPTVPlayer
     var isActive: Bool { station != nil && !failed }
     var volume = 70.0 {
         didSet { engine?.setProperty("volume", String(volume)) }
+    }
+
+    func playCairoQuran(preferred: RadioStation?) {
+        if let preferred { play(preferred); return }
+        stop()
+        let gen = generation
+        station = RadioDirectory.cairoQuran
+        status = assistText("Finding Cairo radio…", "جاري البحث عن إذاعة القاهرة…")
+        lookupTask = Task { [weak self] in
+            let resolved = await QuranShortcutPreference.resolve()
+            guard let self, !Task.isCancelled, self.generation == gen else { return }
+            self.lookupTask = nil
+            self.play(resolved ?? RadioDirectory.cairoQuran)
+        }
     }
 
     func play(_ station: RadioStation) {
@@ -27,6 +43,7 @@ import IPTVPlayer
             Task { @MainActor in
                 guard let self, self.generation == gen else { return }
                 self.failed = true
+                self.isConnected = false
                 self.nowPlaying = ""
                 self.status = assistText("Station unavailable or stream ended. Try again.", "المحطة غير متاحة أو انتهى البث. حاول مرة أخرى.")
             }
@@ -36,13 +53,17 @@ import IPTVPlayer
 
     func update() {
         guard let engine, !failed else { return }
-        if engine.double("time-pos") != nil && !engine.flag("idle-active") && !engine.isAtEnd {
+        if let position = engine.double("time-pos"), position.isFinite, position >= 0.5,
+           !engine.flag("idle-active") && !engine.isAtEnd {
+            isConnected = true
             status = assistText("Live", "مباشر")
             nowPlaying = engine.string("metadata/by-key/icy-title") ?? ""
         }
     }
     func stop() {
         generation += 1
+        lookupTask?.cancel(); lookupTask = nil
+        isConnected = false
         engine?.onEndFile = nil
         engine?.shutdown(); engine = nil
         station = nil; status = ""; nowPlaying = ""; failed = false
@@ -51,6 +72,7 @@ import IPTVPlayer
 
 struct RadioView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var model
     @AppStorage("wonderBoxHome") private var wonderBoxHome = true
     let profileID: Int64
     let playback: RadioPlayback
@@ -165,6 +187,16 @@ struct RadioView: View {
                 }
                 Slider(value: $playback.volume, in: 0...100) { Image(systemName: "speaker.wave.2") }.frame(width: 120)
             }.padding(20)
+            if let station = playback.station, playback.isActive, station.isQuranShortcutCandidate {
+                if model.quranShortcutStation == station {
+                    Label(assistText("Linked to the main Quran button", "تم الربط بزر إذاعة القرآن الرئيسي"), systemImage: "checkmark.circle.fill")
+                        .font(.caption).foregroundStyle(.green).padding(.bottom, 8)
+                } else {
+                    Button(assistText("Use this station for the main Quran button", "استخدم هذه المحطة لزر القرآن الرئيسي")) {
+                        model.rememberQuranStation(station, connected: playback.isActive, explicit: true)
+                    }.padding(.bottom, 8)
+                }
+            }
             Text(assistText("Stations from the public Radio Browser directory. Availability varies.", "المحطات من دليل Radio Browser العام، وقد يتغير توفرها."))
                 .font(.caption2).foregroundStyle(.secondary).padding(.bottom, 12)
         }
@@ -181,7 +213,13 @@ struct RadioView: View {
             else if stations.isEmpty { Task { await search() } }
         }
         .task {
-            while !Task.isCancelled { playback.update(); try? await Task.sleep(for: .seconds(1)) }
+            while !Task.isCancelled {
+                playback.update()
+                if let station = playback.station, playback.isConnected {
+                    model.rememberQuranStation(station, connected: true)
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
         }
         .onDisappear { queryGeneration += 1; playback.stop() }
     }

@@ -12,7 +12,7 @@ struct QuranRadioButton: View {
         Button { model.toggleQuranRadio() } label: {
             Label(title, systemImage: icon)
                 .labelStyle(.titleAndIcon)
-                .foregroundStyle(radio.isActive ? Color.green : (radio.failed ? Color.orange : Color.primary))
+                .foregroundStyle(radio.failed ? Color.red : (radio.isConnected ? Color.green : (radio.isActive ? Color.orange : Color.primary)))
         }
         .help(radio.status.isEmpty ? assistText("Listen live from Cairo", "استمع مباشرة من القاهرة") : radio.status)
         .accessibilityLabel(title)

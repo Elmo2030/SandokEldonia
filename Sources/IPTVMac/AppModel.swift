@@ -18,11 +18,28 @@ final class AppModel: LibraryModel {
     let quranRadio = RadioPlayback()
     let generalRadio = RadioPlayback()
 
+    private static let quranShortcutKey = "sandok.quranShortcutStation.v1"
+    private(set) var quranShortcutStation = QuranShortcutPreference.decode(
+        UserDefaults.standard.data(forKey: AppModel.quranShortcutKey))
+
+    func rememberQuranStation(_ station: RadioStation, connected: Bool, explicit: Bool = false) {
+        guard QuranShortcutPreference.shouldRemember(station, current: quranShortcutStation,
+                                                       connected: connected, explicit: explicit),
+              quranShortcutStation != station,
+              let data = try? JSONEncoder().encode(station) else { return }
+        quranShortcutStation = station
+        UserDefaults.standard.set(data, forKey: AppModel.quranShortcutKey)
+    }
+
     func toggleQuranRadio() {
         if quranRadio.isActive { quranRadio.stop(); return }
+        if let station = generalRadio.station, generalRadio.isConnected {
+            rememberQuranStation(station, connected: true)
+        }
         generalRadio.stop()
         if playing != nil { stopPlayback() }
-        quranRadio.play(RadioDirectory.cairoQuran)
+        // After a failed attempt, refresh the directory instead of replaying a possibly stale URL.
+        quranRadio.playCairoQuran(preferred: quranRadio.failed ? nil : quranShortcutStation)
     }
     var pip = false
     var openInfo: Item?              // the provider's details sheet (movies and series of Xtream playlists)

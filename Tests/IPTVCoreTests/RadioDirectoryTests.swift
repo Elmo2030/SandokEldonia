@@ -37,3 +37,29 @@ import Testing
     #expect(url.pathExtension == "m3u8")
     #expect(url.user == nil && url.password == nil)
 }
+
+@Test func cairoQuranShortcutSelectsExactDirectoryStationAndRemembersPlayback() throws {
+    let data = Data("""
+    [
+      {"stationuuid":"other","name":"Quran Radio Cairo","country":"Egypt","url":"https://radio.example.com/other"},
+      {"stationuuid":"wrong","name":"إذاعة القرآن الكريم من القاهرة","country":"Saudi Arabia","url":"https://radio.example.com/wrong"},
+      {"stationuuid":"cairo","name":"اذاعه القرأن الكريم من القاهرة","country":"Egypt","url":"https://radio.example.com/cairo"},
+      {"stationuuid":"manual","name":"إذاعة القرآن الكريم","country":"Egypt","url":"https://radio.example.com/manual"},
+      {"stationuuid":"music","name":"Cairo Music","country":"Egypt","url":"https://radio.example.com/music"}
+    ]
+    """.utf8)
+    let stations = try RadioDirectory.decode(data)
+    let exact = try #require(stations.first { $0.id == "cairo" })
+    let manual = try #require(stations.first { $0.id == "manual" })
+    let music = try #require(stations.first { $0.id == "music" })
+    #expect(QuranShortcutPreference.preferred(in: stations)?.id == exact.id)
+    #expect(QuranShortcutPreference.shouldRemember(exact, current: nil, connected: true, explicit: false))
+    #expect(!QuranShortcutPreference.shouldRemember(exact, current: nil, connected: false, explicit: false))
+    #expect(!QuranShortcutPreference.shouldRemember(manual, current: nil, connected: true, explicit: false))
+    #expect(QuranShortcutPreference.shouldRemember(manual, current: exact, connected: true, explicit: true))
+    #expect(!QuranShortcutPreference.shouldRemember(exact, current: manual, connected: true, explicit: false))
+    #expect(!QuranShortcutPreference.shouldRemember(music, current: nil, connected: true, explicit: true))
+    #expect(QuranShortcutPreference.decode(try JSONEncoder().encode(exact)) == exact)
+    #expect(QuranShortcutPreference.decode(try JSONEncoder().encode(music)) == nil)
+    #expect(QuranShortcutPreference.decode(nil) == nil)
+}

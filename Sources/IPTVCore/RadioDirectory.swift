@@ -83,3 +83,66 @@ public extension RadioDirectory {
         url: "https://service.webvideocore.net/CL1olYogIrDWvwqiIKK7eCxOS4PStqG9DuEjAr2ZjZQtvS3d4y9r0cvRhvS17SGN/a_7a4vuubc6mo8.m3u8",
         url_resolved: nil, country: "Egypt", codec: "HLS", bitrate: nil, lastcheckok: nil)
 }
+
+public extension RadioStation {
+    /// Normalize the spelling variants of the station's Arabic display name.
+    static func quranLabel(_ text: String) -> String {
+        let normalized = text.lowercased()
+            .replacingOccurrences(of: "أ", with: "ا")
+            .replacingOccurrences(of: "إ", with: "ا")
+            .replacingOccurrences(of: "آ", with: "ا")
+            .replacingOccurrences(of: "ة", with: "ه")
+            .replacingOccurrences(of: "ـ", with: "")
+            .folding(options: .diacriticInsensitive, locale: Locale(identifier: "ar"))
+        return normalized.filter { $0.isLetter || $0.isNumber }
+    }
+
+    var isQuranShortcutCandidate: Bool {
+        let label = Self.quranLabel(name)
+        let place = Self.quranLabel(country ?? "")
+        let egypt = ["egypt", "eg", "مصر", "egyptian"].contains(place)
+        let quran = label.contains("قران") || label.contains("quran") || label.contains("koran")
+        return id != RadioDirectory.cairoQuran.id && streamURL != nil && quran && (egypt || place.isEmpty)
+    }
+
+    var isLikelyCairoQuran: Bool {
+        guard isQuranShortcutCandidate else { return false }
+        let label = Self.quranLabel(name)
+        return label == Self.quranLabel("إذاعة القرآن الكريم من القاهرة") ||
+            label == Self.quranLabel("إذاعة القرآن الكريم القاهرة") ||
+            ((label.contains("cairo") || label.contains("القاهره")) &&
+             (label.contains("quran") || label.contains("koran") || label.contains("قران")))
+    }
+}
+
+public enum QuranShortcutPreference {
+    public static func decode(_ data: Data?) -> RadioStation? {
+        guard let data, let station = try? JSONDecoder().decode(RadioStation.self, from: data),
+              station.isQuranShortcutCandidate else { return nil }
+        return station
+    }
+
+    public static func preferred(in stations: [RadioStation]) -> RadioStation? {
+        let exact = RadioStation.quranLabel("إذاعة القرآن الكريم من القاهرة")
+        return stations.first { $0.isLikelyCairoQuran && RadioStation.quranLabel($0.name) == exact }
+            ?? stations.first { $0.isLikelyCairoQuran }
+    }
+
+    public static func shouldRemember(_ station: RadioStation, current: RadioStation?, connected: Bool, explicit: Bool) -> Bool {
+        guard station.isQuranShortcutCandidate, connected else { return false }
+        if explicit { return true }
+        return station.isLikelyCairoQuran && (current == nil || current?.id == station.id)
+    }
+
+    /// Prefer the exact Cairo station in the same public directory used by the radio screen.
+    public static func resolve() async -> RadioStation? {
+        // The short prefix includes common Arabic spelling variants (القرآن / القرأن / القران).
+        if let stations = try? await RadioDirectory.search(name: "القر", country: "EG", tag: ""),
+           let station = preferred(in: stations) { return station }
+        if Task.isCancelled { return nil }
+        if let stations = try? await RadioDirectory.search(name: "القاهرة", country: "", tag: "") {
+            return preferred(in: stations)
+        }
+        return nil
+    }
+}

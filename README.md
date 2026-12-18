@@ -2,9 +2,9 @@
 
 # SandokEldonia · صندوق الدنيا
 
-**A native IPTV player for the Mac.**<br>
-Xtream Codes and M3U, a home screen with shelves, ratings, profiles with a kids mode, and a built-in mpv player.<br>
-Free and open source. No accounts, no analytics.
+**A native macOS IPTV and internet radio player with a nostalgic Egyptian soul.**<br>
+The Wonder Box brings live TV, movies, series, internet radio and Cairo Quran Radio into one SwiftUI app.<br>
+Free and open source. No SandokEldonia account or analytics.
 
 ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black?style=flat-square&logo=apple)
 ![Apple Silicon](https://img.shields.io/badge/Apple%20Silicon-arm64-lightgrey?style=flat-square)
@@ -14,21 +14,30 @@ Free and open source. No accounts, no analytics.
 
 </div>
 
-SandokEldonia is a Mac app for watching the live channels, movies and series of your own IPTV provider. It is a fork of the open source [IPTVMac](https://github.com/Goelir/IPTVMac) with a redesigned dark interface and a good deal of new functionality (listed below). It is only a player: it does **not** include or host any channels, movies or series. You need a source you are allowed to use.
+SandokEldonia is a Mac app for watching the live channels, movies and series of your own IPTV provider. It is a fork of the open source [IPTVMac](https://github.com/Goelir/IPTVMac) with an original retro Egyptian Wonder Box interface, inspired by the traditional صندوق الدنيا. Version 1.2.0 adds internet radio, a dedicated Cairo Quran shortcut, improved playback recovery and more. It is only a player: it does **not** include or host any channels, movies or series. You need a source you are allowed to use.
 
-![Movies in a family category, with the provider's rating under each poster](docs/screenshots-sandok/movies-grid.jpg)
+## Screenshots
 
-<sub>Movies of one category. The star under a poster is the rating your provider gives the title; the ⓘ button opens the details.</sub>
+### The Wonder Box home
+
+![SandokEldonia 1.2.0 Wonder Box home screen with Egyptian cinema portals and continue watching](docs/screenshots-sandok/home.webp)
+
+| Movies library | Series information |
+| --- | --- |
+| ![Movies with provider ratings and category navigation](docs/screenshots-sandok/movies.webp) | ![Series detail with episode and trailer controls](docs/screenshots-sandok/series-details.webp) |
+
+### Internet radio
+
+![Internet radio directory, station favorites and retro volume dial](docs/screenshots-sandok/radio.webp)
+
+<sub>Actual screenshots from the macOS 1.2.0 app. Posters, descriptions and available titles are supplied by the user's provider for illustration; SandokEldonia does not distribute them.</sub>
 
 ## Install
 
 Requires an Apple Silicon Mac (M1 or later) and macOS 14 or later. Nothing else to install: the player (libmpv) is inside the app.
 
-1. Download **SandokEldonia-1.1.3.zip** from the [latest release](https://github.com/Elmo2030/SandokEldonia/releases/latest), double-click it, and drag **SandokEldonia** into your **Applications** folder.
-2. Open it from Applications. **The first time, macOS will refuse**, because this build is not notarized by Apple (that needs a paid Apple Developer account). Do one of these once:
-   - **macOS 15 and later:** try to open the app, then go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway** next to SandokEldonia.
-   - **Older macOS:** right-click the app, choose **Open**, then **Open** again.
-   - **Or in Terminal** (works everywhere): `xattr -dr com.apple.quarantine /Applications/SandokEldonia.app`
+1. Get a successful **1.2.0** build from [GitHub Actions](https://github.com/Elmo2030/SandokEldonia/actions/workflows/recovery-preview.yml). Select a completed `main` run and the `SandokEldonia-dual-engine-preview` artifact for MPV + VLC, or `SandokEldonia-recovery-preview` for MPV alone. The [validated 1.2.0 build #14](https://github.com/Elmo2030/SandokEldonia/actions/runs/50342042888) also provides MPV-only and modern-MPV artifacts. GitHub may require sign-in to download artifacts. Extract the archive and place the app in Applications. The [Releases page](https://github.com/Elmo2030/SandokEldonia/releases) still contains the previous published versions until a new release is issued.
+2. The builds are ad-hoc signed, not Apple notarized. macOS may show a security warning. Verify that the archive comes from this repository before opening; see the macOS Privacy & Security settings if you trust the build. No system-wide security changes are required.
 
 After that it opens with a normal double-click. This build does **not** update itself; you replace it with a newer copy. Your playlists, favorites and history are kept (they live outside the app, see [Your data](#your-data)).
 
@@ -42,6 +51,15 @@ The app opens a short guide. You add a playlist from your provider:
 Each person uses their own subscription. Sharing one account between people may be against your provider's terms, and many providers allow only one connection at a time.
 
 ## Features
+
+**New in 1.2.0**
+- **Wonder Box:** Egyptian retro home with illustrated theater portals, brass and crimson accents, optional curtain animation, resume progress and a legacy appearance option.
+- **Internet radio:** worldwide station directory from Radio Browser, country and genre search, favorites, analog volume dial.
+- **Cairo Quran Radio:** separate one-click control, background playback, and recall of the Cairo station that successfully plays. In Radio, use the main-button linking control to choose a working alternate Cairo feed. Availability depends on the broadcaster and network.
+- **Playback recovery:** bounded redirect inspection with consent for a different origin, a compatibility retry and optional VLC fallback in the dual-engine build. It cannot repair unavailable server content.
+- **Video controls:** per-profile intro and credit markers, skip actions, speed and subtitle preferences; better favorite and continue-watching controls.
+- **Program guide:** paginated provider EPG; optional Keychain password migration.
+- **Build variants:** bundled MPV with macOS 14+ compatibility, dual-engine MPV + VLC, and a separate modern MPV build (macOS 15+). Modern MPV and VLC are not combined in one build yet.
 
 **Library and home**
 - Live channels, movies and series from Xtream Codes or M3U playlists, several playlists at once, or **All playlists** in one view.
@@ -81,7 +99,7 @@ Each person uses their own subscription. Sharing one account between people may 
 
 ## Your data
 
-Playlists, favorites, history and profiles are stored in `~/Library/Application Support/IPTVMac/` (readable by your user only). Account passwords are kept in that database in plain text, not in the Keychain. The app contacts only the servers you add (your provider, and the guide link named by an M3U playlist). No analytics, no telemetry. The folder keeps its original name `IPTVMac` so the app can read data from the original project.
+Playlists, favorites, history and profiles are stored in `~/Library/Application Support/IPTVMac/` (readable by your user only). Account passwords use the existing local database by default; users may opt into Keychain storage. Besides the IPTV provider and program guide URLs, the radio features contact Radio Browser and public station streaming servers. No app analytics or telemetry. The folder keeps its original name `IPTVMac` so the app can read data from the original project.
 
 ## Good to know
 
@@ -104,6 +122,6 @@ You need macOS 14+, the Xcode Command Line Tools, and Homebrew with `mpv` and `p
 
 ## Credits and license
 
-SandokEldonia is a fork of **[IPTVMac](https://github.com/Goelir/IPTVMac)** by Goelir and its contributors, and keeps its license: **GPL-3.0** (see [LICENSE](LICENSE)). If you give someone the app, you must also give them (or point them to) this source code. The iOS (`ios/`) and Android (`flutter/`) sources in this repository come from the original project and do **not** include the changes described above. The files under `docs/` (a project website, privacy page and screenshots) are the original project's and do not describe this app.
+SandokEldonia is a fork of **[IPTVMac](https://github.com/Goelir/IPTVMac)** by Goelir and its contributors, and keeps its license: **GPL-3.0** (see [LICENSE](LICENSE)). If you give someone the app, you must also give them (or point them to) this source code. The iOS (`ios/`) and Android (`flutter/`) sources in this repository come from the original project and do **not** include the changes described above. Some files under `docs/` are inherited from the original project; the SandokEldonia-specific roadmap is [here](docs/sandok-1.2-roadmap.md).
 
-The built-in updater of the original project is switched off here: it is tied to the original project's releases and signing key, and with the same app identifier it would otherwise replace SandokEldonia with the original app. The playback engine is [mpv](https://mpv.io) (libmpv, bundled), under its own license.
+The built-in updater of the original project is switched off here: it is tied to the original project's releases and signing key, and with the same app identifier it would otherwise replace SandokEldonia with the original app. The playback engines are [mpv](https://mpv.io) (libmpv, bundled) and, in the optional dual-engine build, [VLCKit](https://code.videolan.org/videolan/VLCKit), under their respective licenses. Station information is provided by [Radio Browser](https://www.radio-browser.info/).

@@ -1,15 +1,15 @@
-name: Experimental macOS recovery checks
+name: macOS builds and checks
 on:
   push:
     branches:
+      - main
       - codex/smart-playback-recovery
 permissions:
   contents: read
 concurrency:
-  group: recovery-macos
+  group: recovery-macos-${{ github.ref }}
   cancel-in-progress: true
 env:
-  IPTVMAC_VERSION: '1.2.0'
   IPTVMAC_BUILD_NUMBER: ${{ github.run_number }}
 jobs:
   build-and-test:

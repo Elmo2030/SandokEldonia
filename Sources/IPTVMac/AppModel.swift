@@ -200,6 +200,12 @@ final class AppModel: LibraryModel {
         }
     }
 
+    func skipCredits() {
+        guard let p = player, p.duration > 0 else { return }
+        p.position = p.duration // mark the episode complete before replace saves it
+        if canPlayAdjacent(1) { playAdjacent(1) } else { p.mpv.seek(to: max(0, p.duration - 1)) }
+    }
+
     func playUpNextNow() {
         guard let next = upNext, let series = playing?.item else { return }
         playEpisode(next, of: series, in: episodeQueue)
@@ -237,9 +243,11 @@ final class AppModel: LibraryModel {
         if pip { exitPiP() }
         if openFullscreen { setFullscreen(true) }
         // replace() saves the old position through onSaveProgress, which reads `playing`: switch only afterwards.
-        if let p = player { p.replace(with: r); playing = r; return }
+        let keeper = SeriesLocalSettings.keeper(for: r, profile: profile.id ?? 1)
+        let skip = SeriesLocalSettings.skip(for: r, profile: profile.id ?? 1)
+        if let p = player { p.replace(with: r, keeper: keeper, skip: skip); playing = r; return }
         playing = r
-        let p = PlayerModel(request: r)
+        let p = PlayerModel(request: r, keeper: keeper, skip: skip)
         p.onSaveProgress = { [weak self] pos, dur, background in
             guard let self, let cur = self.playing else { return }
             self.saveProgress(cur, position: pos, duration: dur, background: background)

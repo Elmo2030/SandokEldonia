@@ -2,6 +2,8 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import IPTVPlayer
+import IPTVCore
+import IPTVAppKit
 
 /// Hosts the player's single video view. The view is moved here (and to the PiP window), never recreated.
 struct PlayerSurface: NSViewRepresentable {
@@ -99,6 +101,16 @@ struct PlayerScreen: View {
                 }
                 .padding()
             }
+            if let skip = pm.skip, let offer = skip.offer, pm.error == nil, model.upNext == nil {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Button { useSkip(offer) } label: { Label(offer == .credits ? assistText("Skip credits", "تخطي النهاية") : assistText("Skip intro", "تخطي المقدمة"), systemImage: "forward.end.fill") }
+                            .buttonStyle(.borderedProminent).padding(24)
+                    }
+                }.padding(.bottom, 65)
+            }
             if let next = model.upNext {
                 VStack {
                     Spacer()
@@ -169,6 +181,7 @@ struct PlayerScreen: View {
         .onKeyPress("]") { if !request.isLive { revealBars(); pm.stepSpeed(up: true) }; return .handled }
         .onKeyPress(.upArrow) { revealBars(); pm.changeVolume(up: true); return .handled }
         .onKeyPress(.downArrow) { revealBars(); pm.changeVolume(up: false); return .handled }
+        .onKeyPress("s") { if let offer = pm.skip?.offer { useSkip(offer); return .handled }; return .ignored }
         .onKeyPress("m") { pm.toggleMute(); return .handled }
         .onKeyPress("n") { model.playAdjacent(1); return .handled }
         .onKeyPress("p") { model.playAdjacent(-1); return .handled }
@@ -290,6 +303,7 @@ struct PlayerScreen: View {
             }
             if !request.isLive {   // a live stream cannot run faster than real time
                 SpeedButton(speed: pm.speed, set: pm.setSpeed, open: $showSpeed)
+                if let skip = pm.skip { seriesMarksMenu(skip) }
             }
             trackMenu(type: "sub", title: L("player.subtitles"), prop: "sid", icon: "captions.bubble")
             trackMenu(type: "audio", title: L("player.audio"), prop: "aid", icon: "speaker.wave.2")
@@ -337,13 +351,29 @@ struct PlayerScreen: View {
 
     private func trackMenu(type: String, title: String, prop: String, icon: String) -> some View {
         Menu {
-            if type == "sub" { Button(L("player.off")) { pm.mpv.setProperty("sid", "no") } }
+            if type == "sub" { Button(L("player.off")) { pm.selectSubtitle(nil) } }
             ForEach(pm.tracks.filter { $0.type == type }) { t in
-                Button(label(t)) { pm.mpv.setProperty(prop, String(t.id)) }
+                Button(label(t)) { if type == "sub" { pm.selectSubtitle(t) } else { pm.mpv.setProperty(prop, String(t.id)) } }
             }
             if type == "sub" { Divider(); Button(L("player.addSubtitle")) { importing = true } }
         } label: { Image(systemName: icon) }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28, height: 28).help(title)
+    }
+
+    private func useSkip(_ offer: SkipOffer) {
+        switch offer { case .intro(let to): pm.mpv.seek(to: to); case .credits: model.skipCredits() }
+    }
+    private func seriesMarksMenu(_ skip: SkipControls) -> some View {
+        Menu {
+            Button(assistText("Intro starts here", "بداية المقدمة هنا")) { skip.markIntroStart(position: pm.position, duration: pm.duration) }
+            Button(assistText("Intro ends here", "نهاية المقدمة هنا")) { skip.markIntroEnd(position: pm.position, duration: pm.duration) }
+            Button(assistText("Credits start here", "بداية تتر النهاية هنا")) { skip.markCredits(position: pm.position, duration: pm.duration) }
+            Divider()
+            Button(assistText("Clear marks", "حذف العلامات")) { skip.forget() }
+        } label: {
+            Image(systemName: skip.notice == .saved ? "checkmark.circle" : skip.notice == .refused ? "exclamationmark.circle" : "scissors")
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28, height: 28)
+         .help(assistText("Mark intro and credits for this series", "حدد المقدمة والنهاية لهذا المسلسل"))
     }
 
     private func fmt(_ s: Double) -> String {

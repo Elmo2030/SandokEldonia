@@ -1,6 +1,8 @@
 import Foundation
 import Observation
 import IPTVPlayer
+import IPTVCore
+import IPTVAppKit
 
 @MainActor @Observable
 final class PlayerModel {
@@ -10,6 +12,8 @@ final class PlayerModel {
     var duration = 0.0
     var paused = false
     var speed = 1.0
+    var skip: SkipControls?
+    private var keeper: SeriesPrefsKeeper?
     var tracks: [Track] = []
     var quality: String?                     // "4K", "FHD", "HD", "SD" of the picture being decoded; nil until known
     var error: String?
@@ -40,12 +44,13 @@ final class PlayerModel {
     private var loadGen = 0                      // bumped on every explicit load, so a stale retry timer cannot reload an old item
     private var activity: NSObjectProtocol?       // keeps the display awake while a video plays (vo=libmpv has no window of its own)
 
-    init(request: PlayRequest) {
+    init(request: PlayRequest, keeper: SeriesPrefsKeeper? = nil, skip: SkipControls? = nil) {
         let d = UserDefaults.standard
         let mpv = MPVPlayer(subLang: d.string(forKey: "prefSubLang"), audioLang: d.string(forKey: "prefAudioLang"))
         self.mpv = mpv
         self.videoView = MPVVideoView(player: mpv)
         self.request = request
+        self.keeper = keeper; self.skip = skip
         applySubtitleStyle()
         applyVideoScale()
         applyBuffer()
@@ -53,6 +58,7 @@ final class PlayerModel {
             guard isError else { return }
             Task { @MainActor in self?.handleFailure() }
         }
+        applySpeed(keeper?.speed ?? 1)
         mpv.load(request.url, start: request.start)
         activity = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .idleSystemSleepDisabled], reason: "Playing video")
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
@@ -62,6 +68,9 @@ final class PlayerModel {
 
     /// Clamped to 0.25...4 and rounded to 0.05. `speed` is set at once (the 0.5 s tick would make a dragged slider jump back).
     func setSpeed(_ s: Double) {
+        applySpeed(s); keeper?.speedChanged(speed)
+    }
+    private func applySpeed(_ s: Double) {
         let v = PlaybackSpeed.normalized(s)
         speed = v
         mpv.setProperty("speed", String(v))
@@ -87,7 +96,7 @@ final class PlayerModel {
     /// A position of 0 means "nothing played yet" (file still loading or load failed): saving it would erase the resume point.
     private func saveIfLoaded(background: Bool = false) { if !request.isLive, position > 0 { onSaveProgress?(position, duration, background) } }
 
-    func replace(with new: PlayRequest) {
+    func replace(with new: PlayRequest, keeper: SeriesPrefsKeeper? = nil, skip: SkipControls? = nil) {
         saveIfLoaded()
         loadGen += 1
         wasAtEnd = true   // the old file may still report its end for a tick; only a real false -> true change counts
@@ -95,7 +104,10 @@ final class PlayerModel {
         request = new; retries = 0; error = nil; position = 0; duration = 0; lastPos = 0; retryPending = false
         resetAssist()
         preview.reset()
-        setSpeed(1)
+        self.keeper = keeper; self.skip = skip
+        tracks = []
+        mpv.setProperty("sid", "auto")
+        applySpeed(keeper?.speed ?? 1)
         mpv.load(new.url, start: new.start)
     }
 
@@ -203,6 +215,11 @@ final class PlayerModel {
     func endAlternate() { alternateActive = false }
 
 
+    func selectSubtitle(_ track: Track?) {
+        keeper?.subtitleChosen(lang: track?.lang, title: track?.title, off: track == nil)
+        mpv.setProperty("sid", track.map { String($0.id) } ?? "no")
+    }
+
     func toggleMute() { mpv.setProperty("mute", mpv.flag("mute") ? "no" : "yes") }
     func changeVolume(up: Bool) {
         mpv.setProperty("mute", "no")
@@ -248,7 +265,13 @@ final class PlayerModel {
         let q = VideoQuality.label(width: mpv.double("video-params/w") ?? 0, height: mpv.double("video-params/h") ?? 0)
         if q != quality { quality = q }
         ticks += 1
-        if ticks % 4 == 0 { tracks = mpv.tracks() }
+        skip?.update(position: position, duration: duration)
+        if ticks % 4 == 0 {
+            tracks = mpv.tracks()
+            if duration > 0, error == nil, let action = keeper?.subtitleToApply(tracks: tracks.filter { $0.type == "sub" }.map { ($0.id, $0.lang, $0.title) }) {
+                switch action { case .off: mpv.setProperty("sid", "no"); case .track(let id): mpv.setProperty("sid", String(id)) }
+            }
+        }
         if ticks % 20 == 0 { saveIfLoaded(background: true) }   // periodic: must not wait behind a running sync write
     }
 

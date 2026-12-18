@@ -7,9 +7,12 @@ Scope: macOS Apple Silicon first. No Windows/iOS/Android/TV ports and no Apple n
 - Audio-only libmpv, station metadata when provided, volume, stop, reconnect; radio closes when the sheet is dismissed. Radio is not offered in the kids profile.
 - Public directory data and API: https://www.radio-browser.info/ and https://docs.radio-browser.info/ (no API key). Inspiration: https://github.com/SokoloffA/radiola (MIT). Original Swift implementation, no third-party code copied. Directory search does not submit IPTV credentials or click statistics. Station availability depends on third-party streams; initial URL checks are not a DNS/redirect security boundary. HTTP audio streams are not encrypted.
 
+## Milestone 2: series
+- Adapted SkipMarks, SkipLogic, SeriesPrefs, SeriesPrefsKeeper and SkipControls from parent Goelir/IPTVMac v0.9.10 (GPL-3.0, https://github.com/Goelir/IPTVMac/tree/v0.9.10), retaining source attribution. App wiring and profile-scoped UserDefaults storage adapted for SandokEldonia. Added manual markers, skip button and S shortcut; remembers speed and language/off, not track number. Tests included. Pending macOS build/real visual check.
+
 ## Next milestones (not yet complete)
 1. Playback: diagnose final provider response, package and self-test a modern libmpv with a reproducible dependency and license manifest; validate bundled arm64 VLCKit and fallback playback (no parallel provider sessions), add engine choice and local per-source preference only after real successful playback.
-2. Series: skip intro/credits markers per series, remember speed and subtitle language locally per profile, remove from continue watching, favorites sorting.
+2. Series follow-up: remove from continue watching, favorites sorting.
 3. Security: opt-in Keychain migration with tests/rollback; updater pinned to this repository with independently authenticated signing key (not Apple's notarization). Keep disabled until trustworthy signing material exists.
 4. Discover: opt-in TMDB and OpenSubtitles API integrations (user-supplied credentials as required, no embedded secrets), add Trakt only with authorized OAuth flow. Improve EPG across channels.
 5. Multiview 2–4 streams: explicit opt-in; check subscription connection limits, hardware and memory. Focus/audio switch; no silent extra streams.

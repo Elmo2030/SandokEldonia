@@ -8,6 +8,13 @@ SDK=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk
 # Homebrew tools (pkg-config, mpv) for the libmpv system library target.
 export PATH="/opt/homebrew/bin:$PATH"
 export PKG_CONFIG_PATH="/opt/homebrew/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
+# Local Swift Testing can execute from the Xcode toolchain instead of the
+# product directory. Supply the resource bundle explicitly for debug tests.
+# Ask the same wrapper for the build path (including its SDK and mpv flags).
+if [ "${1:-}" = test ]; then
+  TEST_BIN="$(bash "${BASH_SOURCE[0]}" build --show-bin-path)" || exit 1
+  export IPTVMAC_TEST_RESOURCE_BUNDLE="$TEST_BIN/IPTVMac_IPTVMac.bundle"
+fi
 # Homebrew kegs need not be linked into the global prefix (e.g. on CI).
 # SwiftPM can also miss pkg-config metadata under a selected Xcode SDK.
 # Supply the C include and linker search paths explicitly for the installed keg.

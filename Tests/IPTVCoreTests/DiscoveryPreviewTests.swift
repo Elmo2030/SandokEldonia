@@ -26,12 +26,19 @@ import GRDB
     EnginePreference.remember(.vlc, accountID: 1, kind: .live, defaults: defaults)
     #expect(EnginePreference.get(accountID: 1, kind: .live, defaults: defaults) == nil)
     var c = EnginePreference.Confirmation()
-    #expect(!c.sample(position: 0, playing: true))
-    #expect(!c.sample(position: 80, playing: true)) // resume jump
-    #expect(!c.sample(position: 80.25, playing: false))
-    #expect(!c.sample(position: 80.5, playing: true))
-    #expect(!c.sample(position: 80.75, playing: true))
-    #expect(c.sample(position: 81, playing: true))
+    // Evaluate mutating calls before #expect; its macro captures the receiver immutably.
+    let initial = c.sample(position: 0, playing: true)
+    #expect(!initial)
+    let resumeJump = c.sample(position: 80, playing: true)
+    #expect(!resumeJump)
+    let paused = c.sample(position: 80.25, playing: false)
+    #expect(!paused)
+    let firstAdvance = c.sample(position: 80.5, playing: true)
+    #expect(!firstAdvance)
+    let secondAdvance = c.sample(position: 80.75, playing: true)
+    #expect(!secondAdvance)
+    let thirdAdvance = c.sample(position: 81, playing: true)
+    #expect(thirdAdvance)
 }
 
 @Test func discoveryUpgradeSnapshotPreservesAccountAndOriginalDatabase() throws {

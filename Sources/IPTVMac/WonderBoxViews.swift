@@ -73,8 +73,7 @@ private struct WonderImage: View {
     let fallback: String
     var body: some View {
         GeometryReader { geo in
-            if let url = Bundle.module.url(forResource: "wonder-" + asset, withExtension: "jpg"),
-               let ns = NSImage(contentsOf: url) {
+            if let ns = AppResources.wonderImage(asset) {
                 Image(nsImage: ns).resizable().scaledToFill()
                     .frame(width: geo.size.width, height: geo.size.height).clipped()
             } else {

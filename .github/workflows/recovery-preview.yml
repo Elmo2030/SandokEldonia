@@ -8,6 +8,9 @@ permissions:
 concurrency:
   group: recovery-macos
   cancel-in-progress: true
+env:
+  IPTVMAC_VERSION: '1.2.0'
+  IPTVMAC_BUILD_NUMBER: ${{ github.run_number }}
 jobs:
   build-and-test:
     runs-on: macos-15
@@ -30,6 +33,7 @@ jobs:
           ./scripts/make-app.sh
           build/IPTVMac.app/Contents/MacOS/IPTVMac --selftest
           ditto -c -k --keepParent build/IPTVMac.app build/SandokEldonia-recovery-preview.zip
+          bash scripts/test-relocated-app.sh build/SandokEldonia-recovery-preview.zip
       - uses: actions/upload-artifact@v4
         with:
           name: SandokEldonia-recovery-preview
@@ -63,6 +67,7 @@ jobs:
           build/modern/IPTVMac.app/Contents/MacOS/IPTVMac --selftest | tee build/modern/selftest.txt
           grep -Eq 'mpv 0\.4[2-9]' build/modern/selftest.txt
           ditto -c -k --keepParent build/modern/IPTVMac.app build/SandokEldonia-modern-mpv-preview.zip
+          bash scripts/test-relocated-app.sh build/SandokEldonia-modern-mpv-preview.zip
       - uses: actions/upload-artifact@v4
         with:
           name: SandokEldonia-modern-mpv-preview
@@ -86,6 +91,7 @@ jobs:
           build/dual/IPTVMac.app/Contents/MacOS/IPTVMac --selftest
           build/dual/IPTVMac.app/Contents/MacOS/IPTVMac --selftest-vlc
           ditto -c -k --keepParent build/dual/IPTVMac.app build/SandokEldonia-dual-engine-preview.zip
+          bash scripts/test-relocated-app.sh build/SandokEldonia-dual-engine-preview.zip
       - uses: actions/upload-artifact@v4
         with:
           name: SandokEldonia-dual-engine-preview

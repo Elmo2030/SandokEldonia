@@ -68,6 +68,7 @@ struct IPTVMacApp: App {
     init() {
         // Hidden diagnostics for the App Store build (scripts/APPSTORE.md): one JSON line, no window; first, so it changes nothing on disk.
         if CommandLine.arguments.contains("--sandbox-probe") { SandboxProbe.run() }
+        if CommandLine.arguments.contains("--selftest-assets") { SelfTest.runAssets() }
         Self.migrateOldPreferences()
         // The self test must not open (and migrate) the user's real database first, so the model is created after it.
         if CommandLine.arguments.contains("--selftest") { SelfTest.run() }

@@ -72,3 +72,14 @@ public enum RadioDirectory {
         throw URLError(.cannotConnectToHost)
     }
 }
+
+/// The Egyptian public broadcaster's Cairo feed, separate from the station directory.
+/// Source: https://misrquran.gov.eg/home; HLS URL documented by
+/// https://github.com/aabdelghani/quran-radio-cairo-webos (readme, no code copied).
+/// A CDN URL can rotate; never substitute an unrelated Quran station silently.
+public extension RadioDirectory {
+    static let cairoQuran = RadioStation(
+        stationuuid: "sandok.cairo-quran", name: "إذاعة القرآن الكريم من القاهرة",
+        url: "https://service.webvideocore.net/CL1olYogIrDWvwqiIKK7eCxOS4PStqG9DuEjAr2ZjZQtvS3d4y9r0cvRhvS17SGN/a_7a4vuubc6mo8.m3u8",
+        url_resolved: nil, country: "Egypt", codec: "HLS", bitrate: nil, lastcheckok: nil)
+}

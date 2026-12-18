@@ -4,7 +4,8 @@ Scope: macOS Apple Silicon first. No Windows/iOS/Android/TV ports and no Apple n
 
 ## Milestone 1: radio
 - Native integrated radio sheet, Arabic/English labels, Radio Browser worldwide directory with country, name and genre search and per-profile favorites.
-- Audio-only libmpv, station metadata when provided, volume, stop, reconnect; radio closes when the sheet is dismissed. Radio is not offered in the kids profile.
+- Audio-only libmpv, station metadata when provided, volume, stop, reconnect; general radio closes when the sheet is dismissed. General radio is not offered in the kids profile.
+- Independent Cairo Quran Radio button in the main toolbar and first-run screen, plus top macOS menu for start/stop and volume. App-owned audio-only player continues while browsing/minimized/hidden or after closing the window while the application remains running. Stops on video start, opening general radio, or quitting. Fixed public station is also available in kids profiles; never autoplays. HTTPS HLS URL documented by https://github.com/aabdelghani/quran-radio-cairo-webos; official station website https://misrquran.gov.eg/home. Actual stream availability is unverified; manual test on Mac: start, browse, minimize, close/reopen window, adjust volume via app menu, begin a film, reopen Quran and general radio, quit. No third-party substitution.
 - Public directory data and API: https://www.radio-browser.info/ and https://docs.radio-browser.info/ (no API key). Inspiration: https://github.com/SokoloffA/radiola (MIT). Original Swift implementation, no third-party code copied. Directory search does not submit IPTV credentials or click statistics. Station availability depends on third-party streams; initial URL checks are not a DNS/redirect security boundary. HTTP audio streams are not encrypted.
 
 ## Milestone 2: series

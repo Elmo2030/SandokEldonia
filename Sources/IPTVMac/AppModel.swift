@@ -14,6 +14,16 @@ final class AppModel: LibraryModel {
     var lastPlayedID: Int64?
     var scrollTarget: Int64?
     var player: PlayerModel?
+    // Owned by the app, rather than by a screen/sheet: survives browsing and hiding the window.
+    let quranRadio = RadioPlayback()
+    let generalRadio = RadioPlayback()
+
+    func toggleQuranRadio() {
+        if quranRadio.isActive { quranRadio.stop(); return }
+        generalRadio.stop()
+        if playing != nil { stopPlayback() }
+        quranRadio.play(RadioDirectory.cairoQuran)
+    }
     var pip = false
     var openInfo: Item?              // the provider's details sheet (movies and series of Xtream playlists)
     var showGuide = false
@@ -252,6 +262,8 @@ final class AppModel: LibraryModel {
     }
 
     override func startPlayback(_ r: PlayRequest) {
+        quranRadio.stop() // never mix the broadcast with a movie, episode, live channel or PiP
+        generalRadio.stop()
         defer { updateToolbar() }
         cancelUpNext()                                           // a pending "up next" must not replace what the user picked now
         if let id = r.item?.id { lastPlayedID = id }

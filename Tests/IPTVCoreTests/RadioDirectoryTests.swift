@@ -26,3 +26,14 @@ import Testing
     #expect(stations.map(\.id) == ["a", "g"])
     #expect(stations[0].streamURL?.host == "cdn.example.com")
 }
+
+@Test func cairoQuranIsIndependentHTTPSHLSStation() throws {
+    let station = RadioDirectory.cairoQuran
+    #expect(station.id == "sandok.cairo-quran")
+    #expect(station.name == "إذاعة القرآن الكريم من القاهرة")
+    let url = try #require(station.streamURL)
+    #expect(url.scheme == "https")
+    #expect(url.host == "service.webvideocore.net")
+    #expect(url.pathExtension == "m3u8")
+    #expect(url.user == nil && url.password == nil)
+}

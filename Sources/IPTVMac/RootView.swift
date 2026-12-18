@@ -49,8 +49,9 @@ struct RootView: View {
             if model.accounts.isEmpty {
                 VStack(spacing: 12) {
                     OnboardingView(isFirstRun: true)
+                    QuranRadioButton()
                     if !model.profile.kids {
-                        Button { showRadio = true } label: { Label(assistText("Internet radio", "راديو الإنترنت"), systemImage: "radio.fill") }
+                        Button { model.quranRadio.stop(); showRadio = true } label: { Label(assistText("Internet radio", "راديو الإنترنت"), systemImage: "radio.fill") }
                             .padding(.bottom, 12)
                     }
                 }
@@ -65,12 +66,18 @@ struct RootView: View {
             }
         }
         .sheet(isPresented: $showProfiles) { ProfilesSheet() }
-        .sheet(isPresented: $showRadio) { RadioView(profileID: model.profile.id ?? 1) }
+        .sheet(isPresented: $showRadio) { RadioView(profileID: model.profile.id ?? 1, playback: model.generalRadio, beforePlay: { model.quranRadio.stop(); if model.playing != nil { model.stopPlayback() } }) }
         .sheet(isPresented: $model.showGuide) { OnboardingView(isFirstRun: false) }
         .sheet(item: $model.openSeries) { SeriesView(series: $0) }
         .sheet(item: $model.openInfo) { InfoSheet(item: $0) }
         .sheet(isPresented: $model.showDownloads) { DownloadsView() }
         .sheet(item: $model.passwordPrompt) { PasswordPrompt(account: $0) }
+        .task {
+            while !Task.isCancelled {
+                model.quranRadio.update()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
     }
 
     private func categoryColor(_ name: String) -> Color {
@@ -248,8 +255,11 @@ struct RootView: View {
                     }.help("\(L("profile.title")): \(model.wrappedValue.profile.name)").accessibilityLabel(L("profile.title"))
                 }
                 ToolbarItem {
+                    QuranRadioButton()
+                }
+                ToolbarItem {
                     if !model.wrappedValue.profile.kids {
-                        Button { model.wrappedValue.stopPlayback(); showRadio = true } label: { Image(systemName: "radio.fill") }
+                        Button { model.wrappedValue.quranRadio.stop(); model.wrappedValue.stopPlayback(); showRadio = true } label: { Image(systemName: "radio.fill") }
                             .help(assistText("Internet radio", "راديو الإنترنت")).accessibilityLabel(assistText("Internet radio", "راديو الإنترنت"))
                     }
                 }

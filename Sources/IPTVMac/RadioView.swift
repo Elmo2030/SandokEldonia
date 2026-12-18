@@ -9,6 +9,8 @@ import IPTVPlayer
     var station: RadioStation?
     var status = ""
     var nowPlaying = ""
+    private(set) var failed = false
+    var isActive: Bool { station != nil && !failed }
     var volume = 70.0 {
         didSet { engine?.setProperty("volume", String(volume)) }
     }
@@ -24,6 +26,8 @@ import IPTVPlayer
         player.onEndFile = { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.generation == gen else { return }
+                self.failed = true
+                self.nowPlaying = ""
                 self.status = assistText("Station unavailable or stream ended. Try again.", "المحطة غير متاحة أو انتهى البث. حاول مرة أخرى.")
             }
         }
@@ -31,7 +35,7 @@ import IPTVPlayer
     }
 
     func update() {
-        guard let engine else { return }
+        guard let engine, !failed else { return }
         if engine.double("time-pos") != nil && !engine.flag("idle-active") && !engine.isAtEnd {
             status = assistText("Live", "مباشر")
             nowPlaying = engine.string("metadata/by-key/icy-title") ?? ""
@@ -41,14 +45,15 @@ import IPTVPlayer
         generation += 1
         engine?.onEndFile = nil
         engine?.shutdown(); engine = nil
-        station = nil; status = ""; nowPlaying = ""
+        station = nil; status = ""; nowPlaying = ""; failed = false
     }
 }
 
 struct RadioView: View {
     @Environment(\.dismiss) private var dismiss
     let profileID: Int64
-    @State private var playback = RadioPlayback()
+    let playback: RadioPlayback
+    let beforePlay: () -> Void
     @State private var stations: [RadioStation] = []
     @State private var favorites: [RadioStation] = []
     @State private var name = ""
@@ -135,7 +140,7 @@ struct RadioView: View {
                             Button { toggleFavorite(s) } label: {
                                 Image(systemName: favorites.contains(where: { $0.id == s.id }) ? "star.fill" : "star")
                             }.buttonStyle(.borderless).help(assistText("Favorite", "المفضلة"))
-                            Button { playback.play(s) } label: { Image(systemName: "play.circle.fill").font(.title2) }
+                            Button { beforePlay(); playback.play(s) } label: { Image(systemName: "play.circle.fill").font(.title2) }
                                 .buttonStyle(.borderless).help(assistText("Listen", "استمع"))
                         }.padding(.vertical, 5)
                     }
@@ -153,7 +158,7 @@ struct RadioView: View {
                 }
                 Spacer()
                 if let s = playback.station {
-                    Button { playback.play(s) } label: { Image(systemName: "arrow.clockwise") }.help(L("player.retry"))
+                    Button { beforePlay(); playback.play(s) } label: { Image(systemName: "arrow.clockwise") }.help(L("player.retry"))
                     Button { playback.stop() } label: { Image(systemName: "stop.fill") }.help(assistText("Stop", "إيقاف"))
                 }
                 Slider(value: $playback.volume, in: 0...100) { Image(systemName: "speaker.wave.2") }.frame(width: 120)

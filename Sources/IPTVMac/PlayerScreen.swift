@@ -2,6 +2,8 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 import IPTVPlayer
+import IPTVCore
+import IPTVAppKit
 
 /// Hosts the player's single video view. The view is moved here (and to the PiP window), never recreated.
 struct PlayerSurface: NSViewRepresentable {
@@ -28,6 +30,12 @@ struct PlayerScreen: View {
     let request: PlayRequest
     let pm: PlayerModel
     @State private var showCatchup = false
+#if SANDOK_VLC && canImport(VLCKit)
+    @State private var showAlternate = false
+    @State private var alternateStart = 0.0
+    @State private var offeredAlternate = false
+    @AppStorage("autoVLCFallback") private var autoVLCFallback = false
+#endif
     @State private var importing = false
     @FocusState private var focused: Bool
     @State private var showBars = true
@@ -54,13 +62,54 @@ struct PlayerScreen: View {
                     Text(err).foregroundStyle(.white)
                     Text(L("player.errorHint")).font(.caption).foregroundStyle(.white.opacity(0.7))
                     HStack(spacing: 10) {
-                        Button(L("player.retry")) { pm.retry() }
+                        Button(L("player.retry")) { pm.retry() }.disabled(pm.analyzing)
+                        if !request.isLive && !pm.attemptedCompatibility {
+                            Button(assistText("Compatibility mode", "وضع التوافق")) { pm.tryCompatibility() }.disabled(pm.analyzing)
+                        }
+                        Button(assistText("Analyze stream", "تحليل رابط التشغيل")) { pm.analyzeStream() }
+                            .disabled(pm.analyzing)
+#if SANDOK_VLC && canImport(VLCKit)
+                        if !request.isLive {
+                            Button(assistText("Try VLC", "جرّب محرك VLC")) { openAlternate() }.disabled(pm.analyzing)
+                        }
+#endif
                         Button(L("player.copyDiagnostics")) {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.setString(pm.diagnostics, forType: .string)
                         }
                     }
+                    if pm.analyzing {
+                        ProgressView().controlSize(.small)
+                    }
+                    if let result = pm.analysis {
+                        Text(result.summary).font(.caption).foregroundStyle(.white)
+                            .multilineTextAlignment(.center).padding(.horizontal)
+                        if result.canFollowExternalRedirect {
+                            Button(assistText("Follow provider redirect", "متابعة تحويل السيرفر")) {
+                                pm.analyzeStream(allowExternalRedirects: true)
+                            }.disabled(pm.analyzing)
+                            Text(assistText("This will contact the destination supplied by your provider.", "سيتم الاتصال بالمصدر الذي حدده مزوّد الخدمة."))
+                                .font(.caption2).foregroundStyle(.white.opacity(0.75))
+                        }
+                    }
+#if SANDOK_VLC && canImport(VLCKit)
+                    if !request.isLive {
+                        Toggle(assistText("Automatically try VLC on format errors", "جرّب VLC تلقائيًا عند أخطاء الصيغة"), isOn: $autoVLCFallback)
+                            .toggleStyle(.checkbox).foregroundStyle(.white)
+                    }
+#endif
                 }
+                .padding()
+            }
+            if let skip = pm.skip, let offer = skip.offer, pm.error == nil, model.upNext == nil {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        Button { useSkip(offer) } label: { Label(offer == .credits ? assistText("Skip credits", "تخطي النهاية") : assistText("Skip intro", "تخطي المقدمة"), systemImage: "forward.end.fill") }
+                            .buttonStyle(.borderedProminent).padding(24)
+                    }
+                }.padding(.bottom, 65)
             }
             if let next = model.upNext {
                 VStack {
@@ -132,6 +181,7 @@ struct PlayerScreen: View {
         .onKeyPress("]") { if !request.isLive { revealBars(); pm.stepSpeed(up: true) }; return .handled }
         .onKeyPress(.upArrow) { revealBars(); pm.changeVolume(up: true); return .handled }
         .onKeyPress(.downArrow) { revealBars(); pm.changeVolume(up: false); return .handled }
+        .onKeyPress("s") { if let offer = pm.skip?.offer { useSkip(offer); return .handled }; return .ignored }
         .onKeyPress("m") { pm.toggleMute(); return .handled }
         .onKeyPress("n") { model.playAdjacent(1); return .handled }
         .onKeyPress("p") { model.playAdjacent(-1); return .handled }
@@ -155,6 +205,17 @@ struct PlayerScreen: View {
                 }
             }
         }
+#if SANDOK_VLC && canImport(VLCKit)
+        .sheet(isPresented: $showAlternate, onDismiss: { pm.endAlternate() }) {
+            VLCFallbackView(request: request, resume: alternateStart,
+                            progress: { pm.alternateProgress($0, $1) })
+        }
+        .onChange(of: pm.error) {
+            if pm.error != nil && pm.position == 0 && autoVLCFallback && !offeredAlternate &&
+                PlaybackCompatibilityPolicy.isFormatError(pm.error) { openAlternate() }
+        }
+        .onChange(of: request.id) { offeredAlternate = false; showAlternate = false }
+#endif
         .task {   // SwiftUI re-applies the toolbar whenever its content changes, so keep the full-screen state enforced
             while !Task.isCancelled { model.updateToolbar(); try? await Task.sleep(for: .milliseconds(300)) }
         }
@@ -168,6 +229,15 @@ struct PlayerScreen: View {
         .onChange(of: seekActive) { if !seekActive { revealBars() } }
         .onChange(of: showSpeed) { if !showSpeed { focused = true; revealBars() } }   // the popover had the keyboard focus and the bar's hide timer
     }
+
+#if SANDOK_VLC && canImport(VLCKit)
+    private func openAlternate() {
+        guard let start = pm.beginAlternate() else { return }
+        alternateStart = start
+        offeredAlternate = true
+        showAlternate = true
+    }
+#endif
 
     /// Now / next from the channel's EPG (live channels only; empty when the provider has no guide).
     @ViewBuilder private var epgLines: some View {
@@ -233,6 +303,7 @@ struct PlayerScreen: View {
             }
             if !request.isLive {   // a live stream cannot run faster than real time
                 SpeedButton(speed: pm.speed, set: pm.setSpeed, open: $showSpeed)
+                if let skip = pm.skip { seriesMarksMenu(skip) }
             }
             trackMenu(type: "sub", title: L("player.subtitles"), prop: "sid", icon: "captions.bubble")
             trackMenu(type: "audio", title: L("player.audio"), prop: "aid", icon: "speaker.wave.2")
@@ -280,13 +351,29 @@ struct PlayerScreen: View {
 
     private func trackMenu(type: String, title: String, prop: String, icon: String) -> some View {
         Menu {
-            if type == "sub" { Button(L("player.off")) { pm.mpv.setProperty("sid", "no") } }
+            if type == "sub" { Button(L("player.off")) { pm.selectSubtitle(nil) } }
             ForEach(pm.tracks.filter { $0.type == type }) { t in
-                Button(label(t)) { pm.mpv.setProperty(prop, String(t.id)) }
+                Button(label(t)) { if type == "sub" { pm.selectSubtitle(t) } else { pm.mpv.setProperty(prop, String(t.id)) } }
             }
             if type == "sub" { Divider(); Button(L("player.addSubtitle")) { importing = true } }
         } label: { Image(systemName: icon) }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28, height: 28).help(title)
+    }
+
+    private func useSkip(_ offer: SkipOffer) {
+        switch offer { case .intro(let to): pm.mpv.seek(to: to); case .credits: model.skipCredits() }
+    }
+    private func seriesMarksMenu(_ skip: SkipControls) -> some View {
+        Menu {
+            Button(assistText("Intro starts here", "بداية المقدمة هنا")) { skip.markIntroStart(position: pm.position, duration: pm.duration) }
+            Button(assistText("Intro ends here", "نهاية المقدمة هنا")) { skip.markIntroEnd(position: pm.position, duration: pm.duration) }
+            Button(assistText("Credits start here", "بداية تتر النهاية هنا")) { skip.markCredits(position: pm.position, duration: pm.duration) }
+            Divider()
+            Button(assistText("Clear marks", "حذف العلامات")) { skip.forget() }
+        } label: {
+            Image(systemName: skip.notice == .saved ? "checkmark.circle" : skip.notice == .refused ? "exclamationmark.circle" : "scissors")
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28, height: 28)
+         .help(assistText("Mark intro and credits for this series", "حدد المقدمة والنهاية لهذا المسلسل"))
     }
 
     private func fmt(_ s: Double) -> String {

@@ -24,7 +24,7 @@ struct HomeDashboardView: View {
                 hero
 
                 if !model.continueRow.isEmpty {
-                    posterSection(L("cat.continue"), items: model.continueRow)
+                    posterSection(L("cat.continue"), items: model.continueRow, canHideResume: true)
                 }
 
                 if !model.recentlyAdded.isEmpty {
@@ -150,7 +150,7 @@ struct HomeDashboardView: View {
         .frame(minHeight: 230)
     }
 
-    private func posterSection(_ title: String, items: [Item]) -> some View {
+    private func posterSection(_ title: String, items: [Item], canHideResume: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(title)
@@ -211,6 +211,9 @@ struct HomeDashboardView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .contextMenu {
+                        if canHideResume { Button(assistText("Remove from Continue watching", "إزالة من متابعة المشاهدة")) { model.hideFromContinueWatching(item) } }
+                    }
                     .help(model.hasInfo(item) ? L("info.details") : L("info.play"))      // a click opens the details first when there are some
                     .accessibilityLabel(model.hasInfo(item) ? "\(L("info.details")), \(item.name)" : "\(L("info.play")), \(item.name)")
                 }

@@ -27,10 +27,16 @@ private func previewer(_ source: String, _ f: Frames, debounce: Double = 0.05, l
                   onFrame: { f.add($0, $1) }, onFailure: { f.fail() })
 }
 
-/// The test video, or the test is cancelled (shown as skipped) on a machine that cannot encode one.
+/// The test video. Swift 6.3+ can cancel a test when the encoder is unavailable;
+/// older testing runtimes require the fixture rather than silently pass.
 private func rampVideo() async throws -> URL {
-    if let url = await makeBrightnessRampVideo() { return url }
+    let video = await makeBrightnessRampVideo()
+#if compiler(>=6.3)
+    if let video { return video }
     try Test.cancel("this machine cannot encode a test video")
+#else
+    return try #require(video, "this machine cannot encode a test video")
+#endif
 }
 
 @Suite(.serialized) struct SeekPreviewerTests {

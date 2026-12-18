@@ -157,3 +157,27 @@ import GRDB
     #expect(try db.dbQueue.read { try UserData.favoriteKeys($0, accountId: nil) }.isEmpty)
     #expect(try db.dbQueue.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM history") } == 1)
 }
+
+@Test func wonderResumeFractionsStayInTheCorrectPlaylistAndSeries() throws {
+    let (db, a) = try makeDB()
+    let b = try addAccount(db, "second")
+    try addItem(db, a, "Film A", type: .movie, sid: "1")
+    try addItem(db, b, "Film B", type: .movie, sid: "1")
+    try addItem(db, a, "Show A", type: .series, sid: "5")
+    try addItem(db, b, "Show B", type: .series, sid: "5")
+    try db.dbQueue.write { d in
+        for aid in [a, b] { var episode = Episode(accountId: aid, seriesId: "5", season: 1, number: 1, title: "E1", streamId: "100"); try episode.insert(d) }
+        try UserData.saveProgress(d, accountId: a, type: .movie, streamId: "1", position: 25, duration: 100)
+        try UserData.saveProgress(d, accountId: b, type: .movie, streamId: "1", position: 50, duration: 100)
+        try UserData.saveProgress(d, accountId: a, type: .series, streamId: "ep:100", position: 75, duration: 100)
+    }
+    try db.dbQueue.read { d in
+        let items = try Item.fetchAll(d)
+        let fractions = try items.map { try UserData.resumeFraction(d, item: $0) }
+        let byName = Dictionary(uniqueKeysWithValues: zip(items.map(\.name), fractions))
+        #expect(byName["Film A"] == .some(.some(0.25)))
+        #expect(byName["Film B"] == .some(.some(0.5)))
+        #expect(byName["Show A"] == .some(.some(0.75)))
+        #expect(byName["Show B"] == .some(nil))
+    }
+}

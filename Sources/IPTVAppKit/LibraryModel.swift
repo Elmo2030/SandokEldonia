@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 import Observation
 import GRDB
 import IPTVCore
@@ -143,10 +144,33 @@ open class LibraryModel {
     /// In All mode a category is tagged "<accountId>|<remoteId>" (remote ids repeat across playlists); otherwise by remote id alone.
     public func categoryTag(_ c: IPTVCore.Category) -> String { allPlaylists ? "\(c.accountId)|\(c.remoteId)" : c.remoteId }
 
+    private var hiddenResumeKey: String { "sandok.hiddenResume.\(profile.id ?? 1)" }
+    private func resumeKey(_ i: Item) -> String {
+        let raw = Data("\(i.accountId)|\(i.type.rawValue)|\(i.streamId)".utf8)
+        return SHA256.hash(data: raw).map { String(format: "%02x", $0) }.joined()
+    }
+    private func resumeHidden(_ i: Item) -> Bool {
+        (UserDefaults.standard.stringArray(forKey: hiddenResumeKey) ?? []).contains(resumeKey(i))
+    }
+    /// Hide a title from Continue watching without deleting its progress.
+    public func hideFromContinueWatching(_ i: Item) {
+        var hidden = Set(UserDefaults.standard.stringArray(forKey: hiddenResumeKey) ?? [])
+        hidden.insert(resumeKey(i))
+        UserDefaults.standard.set(Array(hidden), forKey: hiddenResumeKey)
+        continueRow.removeAll { resumeKey($0) == resumeKey(i) }
+        if selectedCategory == "__hist" { results.removeAll { resumeKey($0) == resumeKey(i) } }
+        scheduleSearch()
+    }
+    private func unhideFromContinueWatching(_ i: Item) {
+        var hidden = Set(UserDefaults.standard.stringArray(forKey: hiddenResumeKey) ?? [])
+        if hidden.remove(resumeKey(i)) != nil { UserDefaults.standard.set(Array(hidden), forKey: hiddenResumeKey) }
+    }
+
     public func scheduleSearch() {
         searchTask?.cancel()
-        guard hasPlaylist else { results = []; return }
+        guard hasPlaylist, !profileSwitchInProgress else { results = []; return }
         let text = searchText, tab = tab, cat = selectedCategory, scope = scope, all = allPlaylists, aid = scopeAccountId, hide = categoryFilter
+        let sortFavorites = UserDefaults.standard.bool(forKey: "sortFavoritesByName")
         let rating = tab == .live ? nil : minRating, unseen = hideWatched, newest = newestFirst      // channels have no rating or watched mark
         searchTask = Task {
             try? await Task.sleep(for: .milliseconds(text.isEmpty ? 0 : 100))
@@ -168,7 +192,11 @@ open class LibraryModel {
                 }
                 return try hide.visible(found, in: d)
             }) ?? []
-            if !Task.isCancelled { results = rows }
+            if !Task.isCancelled {
+                if cat == "__fav" && sortFavorites { results = rows.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
+                else if cat == "__hist" && text.isEmpty { results = rows.filter { !resumeHidden($0) } }
+                else { results = rows }
+            }
         }
     }
 
@@ -263,6 +291,9 @@ open class LibraryModel {
     public private(set) var recentlyAdded: [Item] = []
     /// The "continue watching" shelf of the home screen: movies and series that were stopped halfway.
     public private(set) var continueRow: [Item] = []
+    public private(set) var continueFractions: [String: Double] = [:]
+    private var homeRowsGeneration = 0
+    public func continueFraction(_ item: Item) -> Double? { continueFractions[UserData.favoriteKey(accountId: item.accountId, type: item.type, streamId: item.streamId)] }
     /// "More from <category>": the category of what was watched last, and its titles not seen yet. Empty when there is nothing to suggest.
     public private(set) var moreFromTitle: String?
     public private(set) var moreFromItems: [Item] = []
@@ -272,14 +303,23 @@ open class LibraryModel {
 
     /// Loads the home screen's shelves (all in one read). Hidden categories are left out of each.
     public func loadHomeRows() {
-        guard hasPlaylist else {
-            recentlyAdded = []; continueRow = []; moreFromItems = []; moreFromTitle = nil; similarItems = []; similarToTitle = nil; return
+        homeRowsGeneration += 1
+        let generation = homeRowsGeneration
+        guard hasPlaylist, !profileSwitchInProgress else {
+            recentlyAdded = []; continueRow = []; continueFractions = [:]; moreFromItems = []; moreFromTitle = nil; similarItems = []; similarToTitle = nil; return
         }
-        let aid = scopeAccountId, hide = categoryFilter
+        let aid = scopeAccountId, hide = categoryFilter, profileID = profile.id
         Task {
             let rows = try? await db.dbQueue.read { d in
-                (recent: try hide.visible(try UserData.recentlyAdded(d, accountId: aid), in: d),
-                 resume: try hide.visible(try UserData.continueWatchingMixed(d, accountId: aid), in: d),
+                let resume = try hide.visible(try UserData.continueWatchingMixed(d, accountId: aid), in: d)
+                var fractions: [String: Double] = [:]
+                for item in resume {
+                    if let fraction = try UserData.resumeFraction(d, item: item) {
+                        fractions[UserData.favoriteKey(accountId: item.accountId, type: item.type, streamId: item.streamId)] = fraction
+                    }
+                }
+                return (recent: try hide.visible(try UserData.recentlyAdded(d, accountId: aid), in: d),
+                 resume: resume, fractions: fractions,
                  more: try UserData.moreLikeWatched(d, accountId: aid).flatMap { m -> (String, [Item])? in
                      let items = try hide.visible(m.items, in: d)
                      return items.isEmpty ? nil : (m.category.name, items)
@@ -289,8 +329,8 @@ open class LibraryModel {
                      return items.count >= 4 ? (last.name, items) : nil
                  })
             }
-            guard aid == scopeAccountId else { return }       // the playlist may have been switched while this ran
-            recentlyAdded = rows?.recent ?? []; continueRow = rows?.resume ?? []
+            guard generation == homeRowsGeneration, aid == scopeAccountId, profileID == profile.id, !profileSwitchInProgress else { return }
+            recentlyAdded = rows?.recent ?? []; continueRow = (rows?.resume ?? []).filter { !resumeHidden($0) }; continueFractions = rows?.fractions ?? [:]
             moreFromTitle = rows?.more?.0; moreFromItems = rows?.more?.1 ?? []
             similarToTitle = rows?.similar?.0; similarItems = rows?.similar?.1 ?? []
         }
@@ -403,6 +443,7 @@ open class LibraryModel {
     /// saves on stop/close/quit stay synchronous so they are on disk before the app exits.
     public func saveProgress(_ r: PlayRequest, position: Double, duration: Double, background: Bool = false) {
         guard !r.isLive, let item = r.item else { return }
+        if position > 0 { unhideFromContinueWatching(item) }
         let aid = item.accountId
         let sid = r.episodeKey ?? item.streamId
         let write: @Sendable (Database) throws -> Void = { try UserData.saveProgress($0, accountId: aid, type: item.type, streamId: sid, position: position, duration: duration) }
@@ -423,6 +464,19 @@ open class LibraryModel {
     }
 
     /// Keeps `schedule` fresh for the live channel being watched; ends when the calling task is cancelled.
+    /// Explicit guide browsing: bounded per-channel request and no video connection.
+    public func guideEntries(for item: Item, limit: Int = 12) async -> [EPGEntry] {
+        guard item.type == .live else { return [] }
+        let limit = min(max(limit, 1), 24)
+        if playlist(id: item.accountId)?.kind == .m3u, let channel = item.epgChannelId {
+            return (try? await db.dbQueue.read { try GuideStore.entries($0, accountId: item.accountId, channel: channel, limit: limit) }) ?? []
+        }
+        if let urls = xtreamURLs(for: item.accountId) {
+            return (try? await XtreamClient(urls: urls).epgShort(streamId: item.streamId, limit: limit)) ?? []
+        }
+        return []
+    }
+
     public func watchSchedule(of item: Item) async {
         schedule = []
         guard item.type == .live else { return }
@@ -492,6 +546,8 @@ open class LibraryModel {
     public private(set) var profiles: [Profile] = []
     /// Whose favorites, history and watch later are shown. A kids profile also narrows every list to categories made for children.
     public private(set) var profile = Profile(id: 1, name: "Main")
+    public private(set) var profileSwitchInProgress = false
+    private var profileSwitchGeneration = 0
 
     public enum ProfileSwitch: Equatable { case switched, needsPIN, wrongPIN }
 
@@ -508,10 +564,17 @@ open class LibraryModel {
         if playing != nil { stopPlayback() }                 // its resume point is saved now, while the profile that watched is still the current one
         // The write waits its turn behind a running catalog sync (many seconds): a click must not, so it happens off the main thread and
         // the lists are read again when it is done. The name and kids filter change at once.
+        profileSwitchInProgress = true
+        profileSwitchGeneration += 1
+        let generation = profileSwitchGeneration
         profile = target
+        searchTask?.cancel(); results = []; categories = []; favoriteKeys = []; watchlistKeys = []
+        loadHomeRows() // clears old profile shelves immediately; do not expose them in a kids profile
         let db = db
         pendingProfileSwitch = Task {
             _ = try? await db.dbQueue.write { try Profiles.switchTo($0, id: id) }
+            guard generation == profileSwitchGeneration else { return }
+            profileSwitchInProgress = false
             profileChanged()
         }
         return .switched

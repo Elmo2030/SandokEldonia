@@ -24,6 +24,10 @@ public final class DatabaseSecretStore: SecretStore {
     private var cache: [Int64: String?] = [:]      // read on the main thread for every row/play: never wait for the database
     public init(db: AppDatabase) { self.db = db }
 
+    public func checkedPassword(for id: Int64) throws -> String? {
+        try db.dbQueue.read { try String.fetchOne($0, sql: "SELECT password FROM secret WHERE accountId = ?", arguments: [id]) }
+    }
+
     public func password(for id: Int64) -> String? {
         lock.lock(); let hit = cache[id]; lock.unlock()
         if let hit { return hit }

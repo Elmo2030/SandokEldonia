@@ -38,6 +38,8 @@ private struct MainWindow: View {
                 AppDelegate.onReopen = { [model] in MainActor.assumeIsolated { model.showMainWindow() } }
                 AppDelegate.onQuit = { [model] in
                     MainActor.assumeIsolated {
+                        model.quranRadio.stop()
+                        model.generalRadio.stop()
                         model.player?.close()                 // saves the resume point and stops mpv/GL cleanly before the process exits
                         #if !APPSTORE
                         model.applyStagedUpdateOnQuit()
@@ -66,9 +68,13 @@ struct IPTVMacApp: App {
     init() {
         // Hidden diagnostics for the App Store build (scripts/APPSTORE.md): one JSON line, no window; first, so it changes nothing on disk.
         if CommandLine.arguments.contains("--sandbox-probe") { SandboxProbe.run() }
+        if CommandLine.arguments.contains("--selftest-assets") { SelfTest.runAssets() }
         Self.migrateOldPreferences()
         // The self test must not open (and migrate) the user's real database first, so the model is created after it.
         if CommandLine.arguments.contains("--selftest") { SelfTest.run() }
+        #if SANDOK_VLC && canImport(VLCKit)
+        if CommandLine.arguments.contains("--selftest-vlc") { SelfTest.runVLC() }
+        #endif
         _model = State(initialValue: AppModel())
         NSApplication.shared.setActivationPolicy(.regular)
         Appearance.apply(UserDefaults.standard.string(forKey: "appearance"))
@@ -83,6 +89,12 @@ struct IPTVMacApp: App {
             CommandGroup(replacing: .newItem) { Button(L("menu.showWindow")) { model.showMainWindow() }.keyboardShortcut("n") }
             CommandGroup(after: .newItem) {
                 Button(L("settings.refresh")) { Task { await model.sync() } }.keyboardShortcut("r").disabled(model.syncing)
+            }
+            CommandMenu(assistText("Quran Radio", "إذاعة القرآن الكريم")) {
+                Button(model.quranRadio.isActive ? assistText("Stop", "إيقاف البث") : assistText("Listen live from Cairo", "استمع مباشرة من القاهرة")) { model.toggleQuranRadio() }
+                Divider()
+                Button(assistText("Volume up", "رفع الصوت")) { model.quranRadio.volume = min(100, model.quranRadio.volume + 10) }
+                Button(assistText("Volume down", "خفض الصوت")) { model.quranRadio.volume = max(0, model.quranRadio.volume - 10) }
             }
             CommandMenu(L("menu.playback")) {
                 Button(L("menu.next")) { model.playAdjacent(1) }.keyboardShortcut("]").disabled(!model.canPlayAdjacent(1))

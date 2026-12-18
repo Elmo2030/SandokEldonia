@@ -14,6 +14,33 @@ final class AppModel: LibraryModel {
     var lastPlayedID: Int64?
     var scrollTarget: Int64?
     var player: PlayerModel?
+    // Owned by the app, rather than by a screen/sheet: survives browsing and hiding the window.
+    let quranRadio = RadioPlayback()
+    let generalRadio = RadioPlayback()
+
+    private static let quranShortcutKey = "sandok.quranShortcutStation.v1"
+    private(set) var quranShortcutStation = QuranShortcutPreference.decode(
+        UserDefaults.standard.data(forKey: AppModel.quranShortcutKey))
+
+    func rememberQuranStation(_ station: RadioStation, connected: Bool, explicit: Bool = false) {
+        guard QuranShortcutPreference.shouldRemember(station, current: quranShortcutStation,
+                                                       connected: connected, explicit: explicit),
+              quranShortcutStation != station,
+              let data = try? JSONEncoder().encode(station) else { return }
+        quranShortcutStation = station
+        UserDefaults.standard.set(data, forKey: AppModel.quranShortcutKey)
+    }
+
+    func toggleQuranRadio() {
+        if quranRadio.isActive { quranRadio.stop(); return }
+        if let station = generalRadio.station, generalRadio.isConnected {
+            rememberQuranStation(station, connected: true)
+        }
+        generalRadio.stop()
+        if playing != nil { stopPlayback() }
+        // After a failed attempt, refresh the directory instead of replaying a possibly stale URL.
+        quranRadio.playCairoQuran(preferred: quranRadio.failed ? nil : quranShortcutStation)
+    }
     var pip = false
     var openInfo: Item?              // the provider's details sheet (movies and series of Xtream playlists)
     var showGuide = false
@@ -25,6 +52,18 @@ final class AppModel: LibraryModel {
     private var upNextTask: Task<Void, Never>?
     var autoNextEpisode: Bool { UserDefaults.standard.object(forKey: "autoNextEpisode") as? Bool ?? true }
     let downloads = DownloadManager()
+    static let keychainKey = "sandokPasswordsInKeychain"
+    private let passwordStore: SwitchableSecretStore
+    var passwordsInKeychain: Bool { passwordStore.usesKeychain }
+    func storePasswordsInKeychain(_ on: Bool) -> Bool {
+        guard !syncing, playing == nil else { return false }
+        do {
+            try passwordStore.use(keychain: on, ids: accounts.compactMap(\.id)) {
+                UserDefaults.standard.set(on, forKey: Self.keychainKey)
+            }
+            return true
+        } catch { return false }
+    }
     private var pipController: PiPController?
     private var fullscreen = FullscreenSync()
     @ObservationIgnored private weak var window: NSWindow?     // the main window, reported by WindowReader (not guessed from NSApp.windows)
@@ -128,7 +167,10 @@ final class AppModel: LibraryModel {
             a.messageText = L("db.error.title"); a.informativeText = "\(error.localizedDescription)\n\n\(L("db.error.body"))"
             a.runModal(); exit(1)
         }
-        super.init(db: opened.db, dbMovedAside: opened.movedAside)
+        passwordStore = SwitchableSecretStore(database: DatabaseSecretStore(db: opened.db),
+                                               keychain: KeychainSecretStore(backing: SystemKeychain(service: "io.github.elmo2030.SandokEldonia.provider")),
+                                               usesKeychain: UserDefaults.standard.bool(forKey: Self.keychainKey))
+        super.init(db: opened.db, secrets: passwordStore, dbMovedAside: opened.movedAside)
         for n in [NSWindow.willEnterFullScreenNotification, NSWindow.willExitFullScreenNotification, NSWindow.didEnterFullScreenNotification,
                   NSWindow.didExitFullScreenNotification, NSWindow.didEndSheetNotification, NSWindow.didDeminiaturizeNotification,
                   NSWindow.didBecomeKeyNotification, NSWindow.willCloseNotification, NSApplication.didUnhideNotification] {
@@ -200,6 +242,12 @@ final class AppModel: LibraryModel {
         }
     }
 
+    func skipCredits() {
+        guard let p = player, p.duration > 0 else { return }
+        p.position = p.duration // mark the episode complete before replace saves it
+        if canPlayAdjacent(1) { playAdjacent(1) } else { p.mpv.seek(to: max(0, p.duration - 1)) }
+    }
+
     func playUpNextNow() {
         guard let next = upNext, let series = playing?.item else { return }
         playEpisode(next, of: series, in: episodeQueue)
@@ -231,15 +279,19 @@ final class AppModel: LibraryModel {
     }
 
     override func startPlayback(_ r: PlayRequest) {
+        quranRadio.stop() // never mix the broadcast with a movie, episode, live channel or PiP
+        generalRadio.stop()
         defer { updateToolbar() }
         cancelUpNext()                                           // a pending "up next" must not replace what the user picked now
         if let id = r.item?.id { lastPlayedID = id }
         if pip { exitPiP() }
         if openFullscreen { setFullscreen(true) }
         // replace() saves the old position through onSaveProgress, which reads `playing`: switch only afterwards.
-        if let p = player { p.replace(with: r); playing = r; return }
+        let keeper = SeriesLocalSettings.keeper(for: r, profile: profile.id ?? 1)
+        let skip = SeriesLocalSettings.skip(for: r, profile: profile.id ?? 1)
+        if let p = player { p.replace(with: r, keeper: keeper, skip: skip); playing = r; return }
         playing = r
-        let p = PlayerModel(request: r)
+        let p = PlayerModel(request: r, keeper: keeper, skip: skip)
         p.onSaveProgress = { [weak self] pos, dur, background in
             guard let self, let cur = self.playing else { return }
             self.saveProgress(cur, position: pos, duration: dur, background: background)

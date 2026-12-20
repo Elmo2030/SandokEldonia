@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#681b17">
+<title>صندوق الدنيا | SandokEldonia</title>
+<link rel="stylesheet" href="./style.css">
+<link rel="manifest" href="./manifest.webmanifest">
+<script defer src="./vendor/hls.min.js"></script>
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header><a class="brand" href="./"><span>▣</span> صندوق الدنيا <small>SandokEldonia</small></a>
+<nav aria-label="أقسام التطبيق">
+<button data-tab="home">الرئيسية</button><button data-tab="live">بث مباشر</button><button data-tab="movie">أفلام</button><button data-tab="series">مسلسلات</button><button data-tab="radio">راديو</button><button data-tab="favorites">المفضلة</button>
+</nav><button id="quran" class="gold">◉ إذاعة القرآن الكريم</button><button id="sourceOpen">＋ مصدر</button></header>
+<main>
+<section id="hero" class="hero"><div class="hero-copy"><span class="overline">صندوق الدنيا</span><h1>سهرة الليلة</h1><p>أفلام ومسلسلات وإذاعاتك المفضلة من مصادر المشاهدة الخاصة بك.</p><button id="heroSource" class="gold">أضف مصدر المشاهدة</button></div></section>
+<section id="categories" class="categories" aria-label="الأقسام">
+<button data-tab="movie"><img src="./art/wonder-movie.jpg" alt=""><strong>أفلام</strong></button>
+<button data-tab="series"><img src="./art/wonder-series.jpg" alt=""><strong>مسلسلات</strong></button>
+<button data-tab="live"><img src="./art/wonder-live.jpg" alt=""><strong>بث مباشر</strong></button>
+<button data-tab="radio"><img src="./art/wonder-radio.jpg" alt=""><strong>راديو</strong></button>
+<button data-tab="favorites"><img src="./art/wonder-kids.jpg" alt=""><strong>المفضلة</strong></button>
+</section>
+<section class="catalog" aria-label="المكتبة">
+<div class="catalog-head"><h2 id="sectionTitle">مكتبتك</h2><button id="back" hidden>رجوع</button><input id="filter" type="search" placeholder="بحث في المكتبة" aria-label="بحث في المكتبة"><select id="group" aria-label="الفئة"><option value="">كل الفئات</option></select><button id="radioSearch" hidden>ابحث عن محطات</button></div>
+<p id="status" role="status" aria-live="polite"></p><div id="cards" class="cards"></div><button id="more" hidden>عرض المزيد</button>
+</section>
+<section id="player" class="player" hidden><div><h2 id="nowTitle"></h2><button id="stop">إيقاف</button></div><video id="video" controls playsinline preload="none"></video><p id="playerStatus" role="status"></p></section>
+</main>
+<dialog id="sourceDialog"><form id="sourceForm" autocomplete="off"><div class="dialog-header"><h2>إضافة مصدر</h2><button type="button" id="closeDialog">✕</button></div>
+<label>ملف M3U<input id="playlistFile" type="file" accept=".m3u,.m3u8,text/plain"></label>
+<label>أو رابط قائمة M3U (HTTPS)<input id="playlistURL" type="url" placeholder="https://…"></label>
+<button type="button" id="loadM3U" class="gold">استيراد القائمة</button>
+<hr><h3>Xtream Codes</h3>
+<label>عنوان السيرفر<input id="server" type="url" placeholder="https://…" autocomplete="off"></label><label>اسم المستخدم<input id="username" autocomplete="off"></label><label>كلمة المرور<input id="password" type="password" autocomplete="off"></label>
+<button id="loadXC" type="button" class="gold">اتصال</button>
+<p class="muted">نسخة تجريبية: يلزم HTTPS وسماح السيرفر للمتصفح بالوصول (CORS). لا يتم حفظ كلمات المرور أو رفع قوائمك لأي سيرفر خاص بنا.</p><p id="sourceStatus" role="status"></p>
+<button id="forget" type="button">نسيان المصدر الحالي</button></form></dialog>
+<footer>صندوق الدنيا · Web Preview 1.3 · مشغّل لمصادرك المصرح بها فقط</footer>
+</body></html>

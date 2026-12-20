@@ -31,6 +31,44 @@ final class PlayerModel {
     private(set) var analysis: StreamProbeResult?
     private(set) var analyzing = false
     private(set) var alternateActive = false
+    private(set) var awaitingPreferredVLC = false
+    private var mpvConfirmation = EnginePreference.Confirmation()
+    private var rememberMPV = false
+    private var downloadedSubtitles: [URL] = []
+    var preferredEngine: VideoEngine? {
+        guard let item = request.item, !request.isLive else { return nil }
+        return EnginePreference.get(accountID: item.accountId, kind: item.type)
+    }
+    private func persistEngine(_ engine: VideoEngine) {
+        guard let item = request.item, !request.isLive else { return }
+        EnginePreference.remember(engine, accountID: item.accountId, kind: item.type)
+    }
+    private func startPreferred() {
+        #if SANDOK_VLC && canImport(VLCKit)
+        if preferredEngine == .vlc {
+            mpv.stop()
+            awaitingPreferredVLC = true
+            error = assistText("VLC is your saved engine. Open VLC or retry with MPV.", "VLC هو المحرك المفضل لهذا المصدر. افتح VLC أو أعد المحاولة بـ MPV.")
+            return
+        }
+        #endif
+        awaitingPreferredVLC = false
+        rememberMPV = preferredEngine != .vlc; mpvConfirmation = EnginePreference.Confirmation()
+        mpv.load(request.url, start: request.start)
+    }
+    func attachDownloadedSubtitle(_ data: Data) {
+        guard !closed, !alternateActive, !awaitingPreferredVLC, DiscoveryClient.validSRT(data) else { return }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("sandok-subtitle-\(UUID().uuidString).srt")
+        do {
+            try data.write(to: file, options: .atomic)
+            downloadedSubtitles.append(file)
+            mpv.addSubtitle(file)
+        } catch { self.error = assistText("Could not save subtitle.", "تعذر حفظ الترجمة.") }
+    }
+    private func clearDownloadedSubtitles() {
+        for file in downloadedSubtitles { try? FileManager.default.removeItem(at: file) }
+        downloadedSubtitles = []
+    }
     @ObservationIgnored private var probeTask: Task<Void, Never>?
     private var lastPos = 0.0
     var onSaveProgress: ((Double, Double, _ background: Bool) -> Void)?
@@ -59,7 +97,7 @@ final class PlayerModel {
             Task { @MainActor in self?.handleFailure() }
         }
         applySpeed(keeper?.speed ?? 1)
-        mpv.load(request.url, start: request.start)
+        startPreferred()
         activity = ProcessInfo.processInfo.beginActivity(options: [.idleDisplaySleepDisabled, .idleSystemSleepDisabled], reason: "Playing video")
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -97,7 +135,9 @@ final class PlayerModel {
     private func saveIfLoaded(background: Bool = false) { if !request.isLive, position > 0 { onSaveProgress?(position, duration, background) } }
 
     func replace(with new: PlayRequest, keeper: SeriesPrefsKeeper? = nil, skip: SkipControls? = nil) {
+        guard !alternateActive else { return }
         saveIfLoaded()
+        clearDownloadedSubtitles()
         loadGen += 1
         wasAtEnd = true   // the old file may still report its end for a tick; only a real false -> true change counts
         if new.isLive { liveRequest = nil }
@@ -108,7 +148,7 @@ final class PlayerModel {
         tracks = []
         mpv.setProperty("sid", "auto")
         applySpeed(keeper?.speed ?? 1)
-        mpv.load(new.url, start: new.start)
+        startPreferred()
     }
 
     /// The pointer is over the seek bar at `time`. Network sources get thumbnails only when the user turned the setting on (a second connection).
@@ -119,7 +159,7 @@ final class PlayerModel {
     }
 
     private func handleFailure() {
-        guard !closed, !retryPending, !alternateActive else { return }
+        guard !closed, !retryPending, !alternateActive, !awaitingPreferredVLC else { return }
         switch PlaybackRetry.decide(isLive: request.isLive, attempt: retries, position: position, requestedStart: request.start) {
         case .retry(let delay, let start):
             retries += 1
@@ -159,12 +199,12 @@ final class PlayerModel {
 
     private func resetAssist() {
         probeTask?.cancel(); probeTask = nil; analyzing = false; analysis = nil
-        attemptedCompatibility = false; compatibilityMode = false; alternateActive = false
+        attemptedCompatibility = false; compatibilityMode = false; alternateActive = false; awaitingPreferredVLC = false
         mpv.setCompatibilityMode(false)
     }
 
     func tryCompatibility() {
-        guard !closed, !alternateActive, !analyzing, !request.isLive, !attemptedCompatibility else { return }
+        guard !closed, !alternateActive, !analyzing, !request.isLive, !attemptedCompatibility, !awaitingPreferredVLC else { return }
         probeTask?.cancel(); probeTask = nil; analyzing = false
         attemptedCompatibility = true; compatibilityMode = true
         loadGen += 1; retryPending = false; error = nil
@@ -178,7 +218,7 @@ final class PlayerModel {
     /// Probe only after playback has failed, on explicit user request. A
     /// provider that permits one connection must not get a parallel stream.
     func analyzeStream(allowExternalRedirects: Bool = false) {
-        guard !closed, !alternateActive, !analyzing, error != nil else { return }
+        guard !closed, !alternateActive, !analyzing, !awaitingPreferredVLC, error != nil else { return }
         analyzing = true; analysis = nil
         saveIfLoaded(background: true)
         preview.release()
@@ -195,12 +235,13 @@ final class PlayerModel {
     /// The experimental secondary engine owns playback exclusively until
     /// its view closes. Never save MPV's stopped position over its progress.
     func beginAlternate() -> Double? {
-        guard !closed, !alternateActive, !analyzing, !request.isLive, error != nil else { return nil }
+        guard !closed, !alternateActive, !analyzing, !request.isLive else { return nil }
         probeTask?.cancel(); probeTask = nil; analyzing = false
         loadGen += 1; retryPending = false
         let start = position > 0 ? position : request.start
         saveIfLoaded(background: true)
-        alternateActive = true
+        alternateActive = true; awaitingPreferredVLC = false
+        rememberMPV = false
         preview.release()
         mpv.stop()
         return start
@@ -212,7 +253,15 @@ final class PlayerModel {
         saveIfLoaded(background: true)
     }
 
-    func endAlternate() { alternateActive = false }
+    func confirmAlternate() {
+        guard !closed, alternateActive else { return }
+        persistEngine(.vlc)
+    }
+    func endAlternate() {
+        alternateActive = false
+        awaitingPreferredVLC = true
+        error = assistText("VLC closed. Open VLC again or retry with MPV.", "تم إغلاق VLC. افتحه مجددًا أو أعد المحاولة بـ MPV.")
+    }
 
 
     func selectSubtitle(_ track: Track?) {
@@ -229,6 +278,7 @@ final class PlayerModel {
     func retry() {
         guard !closed, !alternateActive, !analyzing else { return }
         resetAssist()
+        rememberMPV = true; mpvConfirmation = EnginePreference.Confirmation()
         loadGen += 1; retries = 0; retryPending = false; error = nil
         let start = request.isLive ? 0 : (position > 0 ? position : request.start)
         position = 0; lastPos = 0
@@ -244,7 +294,7 @@ final class PlayerModel {
         }
         let left = sleepTimer.remainingMinutes(now: now)
         if left != sleepMinutesLeft { sleepMinutesLeft = left }
-        guard !alternateActive else { return }
+        guard !alternateActive, !awaitingPreferredVLC else { return }
         position = mpv.double("time-pos") ?? position
         if request.isLive {
             if position > lastPos + 0.5 { retries = 0; lastPos = position }   // playing again: the next drop gets fresh retries
@@ -261,6 +311,10 @@ final class PlayerModel {
             if atEnd != wasAtEnd { wasAtEnd = atEnd; onEndChanged?(atEnd) }
         }
         paused = mpv.flag("pause")
+        if rememberMPV && !request.isLive && mpvConfirmation.sample(position: position,
+            playing: !paused && !mpv.flag("idle-active") && !mpv.isAtEnd && error == nil) {
+            persistEngine(.mpv); rememberMPV = false
+        }
         speed = mpv.double("speed") ?? 1
         let q = VideoQuality.label(width: mpv.double("video-params/w") ?? 0, height: mpv.double("video-params/h") ?? 0)
         if q != quality { quality = q }
@@ -284,5 +338,6 @@ final class PlayerModel {
         timer?.invalidate(); timer = nil
         preview.shutdown()
         mpv.shutdown()
+        clearDownloadedSubtitles()
     }
 }

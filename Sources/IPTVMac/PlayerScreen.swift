@@ -37,6 +37,7 @@ struct PlayerScreen: View {
     @AppStorage("autoVLCFallback") private var autoVLCFallback = false
 #endif
     @State private var importing = false
+    @State private var showSubtitleSearch = false
     @FocusState private var focused: Bool
     @State private var showBars = true
     @State private var hideTask: Task<Void, Never>?
@@ -63,11 +64,11 @@ struct PlayerScreen: View {
                     Text(L("player.errorHint")).font(.caption).foregroundStyle(.white.opacity(0.7))
                     HStack(spacing: 10) {
                         Button(L("player.retry")) { pm.retry() }.disabled(pm.analyzing)
-                        if !request.isLive && !pm.attemptedCompatibility {
+                        if !request.isLive && !pm.attemptedCompatibility && !pm.awaitingPreferredVLC {
                             Button(assistText("Compatibility mode", "وضع التوافق")) { pm.tryCompatibility() }.disabled(pm.analyzing)
                         }
                         Button(assistText("Analyze stream", "تحليل رابط التشغيل")) { pm.analyzeStream() }
-                            .disabled(pm.analyzing)
+                            .disabled(pm.analyzing || pm.awaitingPreferredVLC)
 #if SANDOK_VLC && canImport(VLCKit)
                         if !request.isLive {
                             Button(assistText("Try VLC", "جرّب محرك VLC")) { openAlternate() }.disabled(pm.analyzing)
@@ -196,6 +197,11 @@ struct PlayerScreen: View {
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { r in
             if case .success(let u) = r { addSubtitle(u) }
         }
+        .sheet(isPresented: $showSubtitleSearch) {
+            SubtitleLookupView(title: request.item?.name ?? request.title, isSeries: request.item?.type == .series) { data in
+                if pm.request.id == request.id { pm.attachDownloadedSubtitle(data) }
+            }
+        }
         .sheet(isPresented: $showCatchup) {
             if let item = request.item {
                 CatchupView(item: item) { url, title in
@@ -208,13 +214,19 @@ struct PlayerScreen: View {
 #if SANDOK_VLC && canImport(VLCKit)
         .sheet(isPresented: $showAlternate, onDismiss: { pm.endAlternate() }) {
             VLCFallbackView(request: request, resume: alternateStart,
-                            progress: { pm.alternateProgress($0, $1) })
+                            progress: { pm.alternateProgress($0, $1) }, confirmed: { pm.confirmAlternate() })
         }
         .onChange(of: pm.error) {
             if pm.error != nil && pm.position == 0 && autoVLCFallback && !offeredAlternate &&
                 PlaybackCompatibilityPolicy.isFormatError(pm.error) { openAlternate() }
         }
-        .onChange(of: request.id) { offeredAlternate = false; showAlternate = false }
+        .onChange(of: request.id) { offeredAlternate = false; showAlternate = false; showSubtitleSearch = false }
+        .task(id: request.id) {
+            if pm.awaitingPreferredVLC && pm.preferredEngine == .vlc && !offeredAlternate {
+                await Task.yield()
+                if !Task.isCancelled && pm.request.id == request.id { openAlternate() }
+            }
+        }
 #endif
         .task {   // SwiftUI re-applies the toolbar whenever its content changes, so keep the full-screen state enforced
             while !Task.isCancelled { model.updateToolbar(); try? await Task.sleep(for: .milliseconds(300)) }
@@ -305,6 +317,16 @@ struct PlayerScreen: View {
                 SpeedButton(speed: pm.speed, set: pm.setSpeed, open: $showSpeed)
                 if let skip = pm.skip { seriesMarksMenu(skip) }
             }
+#if SANDOK_VLC && canImport(VLCKit)
+            if !request.isLive {
+                Menu {
+                    Button("MPV") { pm.retry() }
+                    Button("VLC") { openAlternate() }
+                } label: { Image(systemName: "play.rectangle.on.rectangle") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help(assistText("Choose video engine", "اختيار محرك التشغيل"))
+            }
+#endif
             trackMenu(type: "sub", title: L("player.subtitles"), prop: "sid", icon: "captions.bubble")
             trackMenu(type: "audio", title: L("player.audio"), prop: "aid", icon: "speaker.wave.2")
             sleepMenu
@@ -355,7 +377,10 @@ struct PlayerScreen: View {
             ForEach(pm.tracks.filter { $0.type == type }) { t in
                 Button(label(t)) { if type == "sub" { pm.selectSubtitle(t) } else { pm.mpv.setProperty(prop, String(t.id)) } }
             }
-            if type == "sub" { Divider(); Button(L("player.addSubtitle")) { importing = true } }
+            if type == "sub" {
+                Divider(); Button(L("player.addSubtitle")) { importing = true }
+                if !request.isLive { Button("OpenSubtitles") { showSubtitleSearch = true }.disabled(pm.alternateActive) }
+            }
         } label: { Image(systemName: icon) }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28, height: 28).help(title)
     }

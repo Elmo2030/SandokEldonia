@@ -76,6 +76,7 @@ struct InfoSheet: View {
     let item: Item
     @State private var phase = Phase.loading
     @State private var attempt = 0
+    @State private var showTMDB = false
 
     enum Phase: Equatable { case loading, loaded(ItemInfo), failed(String) }
 
@@ -147,6 +148,7 @@ struct InfoSheet: View {
         .background(CinemaTheme.background)
         .motion(value: phase)
         .task(id: attempt) { await load() }
+        .sheet(isPresented: $showTMDB) { TMDBLookupView(title: item.name, isSeries: item.type == .series) }
     }
 
     private var header: some View {
@@ -174,6 +176,7 @@ struct InfoSheet: View {
                         .buttonStyle(.bordered).transition(.opacity)
                 }
             }
+            Button { showTMDB = true } label: { Label("TMDB", systemImage: "magnifyingglass") }.buttonStyle(.bordered)
             if let info, info.trailerURL != nil {
                 Button { model.openTrailer(info) } label: { Label(L("info.trailer"), systemImage: "play.rectangle") }
                     .buttonStyle(.bordered).transition(.opacity)

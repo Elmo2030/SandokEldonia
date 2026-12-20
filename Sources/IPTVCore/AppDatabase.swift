@@ -28,6 +28,25 @@ public final class AppDatabase {
         }
     }
 
+    /// Consistent SQLite snapshot (including WAL changes), before an explicitly requested app replacement.
+    /// Does not alter the live database, and does not export Keychain credentials.
+    public func createUpgradeBackup(directory: URL? = nil) throws -> URL {
+        let dir: URL
+        if let directory { dir = directory }
+        else { dir = URL(fileURLWithPath: try Self.defaultPath()).deletingLastPathComponent().appendingPathComponent("UpgradeBackups", isDirectory: true) }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let url = dir.appendingPathComponent("iptv-\(UUID().uuidString).sqlite")
+        do {
+            let destination = try DatabaseQueue(path: url.path)
+            try dbQueue.backup(to: destination)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            return url
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
+    }
+
     /// Opens the database; a corrupt/non-SQLite file is moved aside (not deleted) and a fresh one is created.
     /// Returns the moved-aside path when that happened. Busy/IO errors are rethrown.
     public static func openRecovering(path: String) throws -> (db: AppDatabase, movedAside: String?) {

@@ -20,6 +20,18 @@ enum AppResources {
         // invoke the generated accessor because a missing bundle is recoverable.
         if let url = Bundle.main.url(forResource: "IPTVMac_IPTVMac", withExtension: "bundle"),
            let bundle = Bundle(url: url) { return bundle }
+        #if DEBUG
+        // Xcode's SwiftPM test runner may be outside the build products, so
+        // Bundle.main can be the toolchain's own executable. The test wrapper
+        // supplies SwiftPM's actual product directory. Never use this for an app.
+        if Bundle.main.bundleURL.pathExtension != "app",
+           let path = ProcessInfo.processInfo.environment["IPTVMAC_TEST_RESOURCE_BUNDLE"],
+           !path.isEmpty,
+           let bundle = Bundle(url: URL(fileURLWithPath: path, isDirectory: true)),
+           bundle.bundleURL.lastPathComponent == bundleName {
+            return bundle
+        }
+        #endif
         return nil
     }()
 

@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import UniformTypeIdentifiers
 import IPTVCore
 import IPTVPlayer
@@ -9,6 +10,7 @@ struct SettingsView: View {
         TabView {
             GeneralSettings().tabItem { Label(L("settings.tab.general"), systemImage: "gearshape") }
             PlayerSettings().tabItem { Label(L("settings.tab.player"), systemImage: "play.rectangle") }
+            DiscoverySettings().tabItem { Label(assistText("Discover", "اكتشف"), systemImage: "magnifyingglass") }
             PlaylistSettings().tabItem { Label(L("settings.tab.playlists"), systemImage: "list.bullet.rectangle") }
         }
         .frame(width: 540, height: 500)
@@ -18,8 +20,8 @@ struct SettingsView: View {
 struct GeneralSettings: View {
     @Environment(AppModel.self) var model
     #if !APPSTORE
-    @AppStorage("autoCheckUpdates") private var autoCheck = true
-    @AppStorage("autoInstallUpdates") private var autoInstall = true
+    @AppStorage("sandokAutoCheckUpdates") private var autoCheck = false
+    @AppStorage("sandokAutoDownloadUpdates") private var autoInstall = false
     #endif
     @AppStorage("appearance") private var appearance = "system"
     @AppStorage("wonderBoxHome") private var wonderBoxHome = true
@@ -65,7 +67,7 @@ struct GeneralSettings: View {
                 #if !APPSTORE   // the App Store updates the app: no update check, banner or installer in that build
                 if AppModel.updatesEnabled {
                 Toggle(L("update.auto"), isOn: $autoCheck)
-                Toggle(L("update.autoInstall"), isOn: $autoInstall).disabled(!autoCheck)
+                Toggle(assistText("Automatically download verified updates", "تحميل التحديثات الموقعة تلقائيًا"), isOn: $autoInstall).disabled(!autoCheck)
                 HStack {
                     Button(L("update.checkNow")) { Task { await model.checkForUpdates(manual: true) } }
                     switch model.updateStatus {
@@ -78,6 +80,8 @@ struct GeneralSettings: View {
                     case .none: EmptyView()
                     }
                 }
+                } else {
+                    Text(assistText("Updates are disabled until the project signing key is configured.", "التحديث التلقائي معطل لحين إعداد مفتاح التوقيع الخاص بالمشروع.")).font(.caption).foregroundStyle(.secondary)
                 }
                 #endif
             }
@@ -185,6 +189,15 @@ struct PlaylistSettings: View {
                 HStack {
                     Button(L("backup.export")) { exportBackup() }
                     Button(L("backup.import")) { importBackup() }
+                }
+                Button(assistText("Create upgrade snapshot", "نسخة احتياطية قبل التحديث")) {
+                    do {
+                        let url = try model.db.createUpgradeBackup()
+                        NSWorkspace.shared.activateFileViewerSelecting([url])
+                        message = assistText("Database snapshot created. Keychain credentials remain in Keychain.", "تم إنشاء نسخة قاعدة البيانات. بيانات Keychain تظل محفوظة في Keychain.")
+                    } catch {
+                        message = assistText("Backup failed. Do not replace the app.", "فشل النسخ الاحتياطي. لا تستبدل التطبيق الآن.")
+                    }
                 }
                 Text(L("backup.warn")).font(.caption).foregroundStyle(.secondary)
             }

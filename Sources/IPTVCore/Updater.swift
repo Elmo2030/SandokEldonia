@@ -42,7 +42,7 @@ public struct AppUpdate: Equatable {
 }
 
 public enum UpdateChecker {
-    public static let repo = "Goelir/IPTVMac"
+    public static let repo = "Elmo2030/SandokEldonia"
     public static let assetName = "IPTVMac.dmg"
     /// scripts/release.sh writes exactly this line into the release notes; the app only installs what it can verify with it.
     static let shaRegex = try! NSRegularExpression(pattern: "SHA-256 of IPTVMac\\.dmg:\\s*`([0-9a-fA-F]{64})`")
@@ -56,7 +56,7 @@ public enum UpdateChecker {
               let assets = o["assets"] as? [[String: Any]],
               let dmg = assets.first(where: { ($0["name"] as? String) == assetName }),
               let urlStr = dmg["browser_download_url"] as? String, let url = URL(string: urlStr),
-              url.scheme == "https", url.host?.lowercased() == "github.com", url.path.hasPrefix("/\(repo)/releases/download/"),
+              url.scheme == "https", url.host?.lowercased() == "github.com", url.path == "/\(repo)/releases/download/\(tag)/\(assetName)", url.user == nil, url.password == nil,
               let body = o["body"] as? String
         else { return nil }
         let ns = body as NSString
@@ -100,7 +100,7 @@ public enum UpdateChecker {
     /// Looks at `release.txt` first (no rate limit); releases without it, and any failure there, fall back to the GitHub API.
     public static func check(current: String, session: URLSession = apiSession, repo: String = repo,
                              trustedKeyBlob: String = ReleaseSignature.publicKeyBlob) async throws -> AppUpdate? {
-        guard let cur = SemVer(current), let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest"),
+        guard ReleaseSignature.isValidTrustedKey(trustedKeyBlob), let cur = SemVer(current), let url = URL(string: "https://api.github.com/repos/\(repo)/releases/latest"),
               let manifestURL = URL(string: "https://github.com/\(repo)/releases/latest/download/\(manifestName)") else { return nil }
         var mreq = URLRequest(url: manifestURL)
         mreq.setValue("IPTVMac", forHTTPHeaderField: "User-Agent")
@@ -128,25 +128,38 @@ public enum UpdateChecker {
         }
     }
 
-    static let maxDMGBytes = 120_000_000
+    static let maxDMGBytes = 600_000_000
 
     /// Downloads the DMG (size-capped) and verifies its SHA-256; returns a temp file path. Throws `.checksumMismatch` on any difference.
     /// The checksum itself is covered by the release signature (see `parse`).
-    // ponytail: the whole ~15 MB DMG is held in memory; switch to a file download with incremental hashing if it grows a lot.
     public static func downloadDMG(_ u: AppUpdate, session: URLSession? = nil) async throws -> URL {
         let s = session ?? URLSession(configuration: .ephemeral, delegate: HTTPSOnly(), delegateQueue: nil)
         let (bytes, resp) = try await s.bytes(from: u.dmgURL)
         if let code = (resp as? HTTPURLResponse)?.statusCode, !(200..<300).contains(code) { throw IPTVError.http(code) }
         if resp.expectedContentLength > Int64(maxDMGBytes) { throw UpdateError.tooLarge }
-        var data = Data()
-        data.reserveCapacity(max(0, min(Int(resp.expectedContentLength), maxDMGBytes)))
-        for try await b in bytes {
-            data.append(b)
-            if data.count > maxDMGBytes { throw UpdateError.tooLarge }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("SandokEldonia-\(UUID().uuidString).dmg")
+        guard FileManager.default.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
+            throw UpdateError.installFailed("cannot create temporary file")
         }
-        guard sha256Hex(data) == u.sha256.lowercased() else { throw UpdateError.checksumMismatch }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("IPTVMac-\(u.version)-\(UUID().uuidString).dmg")
-        try data.write(to: file)
+        var success = false
+        defer { if !success { try? FileManager.default.removeItem(at: file) } }
+        let handle = try FileHandle(forWritingTo: file)
+        defer { try? handle.close() }
+        var hash = SHA256(), chunk = Data(), count = 0
+        chunk.reserveCapacity(64 * 1024)
+        for try await byte in bytes {
+            count += 1
+            guard count <= maxDMGBytes else { throw UpdateError.tooLarge }
+            chunk.append(byte)
+            if chunk.count >= 64 * 1024 {
+                hash.update(data: chunk); try handle.write(contentsOf: chunk); chunk.removeAll(keepingCapacity: true)
+            }
+        }
+        hash.update(data: chunk); try handle.write(contentsOf: chunk)
+        let actual = hash.finalize().map { String(format: "%02x", $0) }.joined()
+        guard actual == u.sha256.lowercased() else { throw UpdateError.checksumMismatch }
+        try handle.synchronize()
+        success = true
         return file
     }
 }
@@ -192,7 +205,7 @@ public enum UpdateInstaller {
     }
 
     /// Starts a detached shell that waits for process `pid` to exit, swaps `staged` in place of `target` (keeping the old
-    /// app if anything fails), clears quarantine, and optionally relaunches. Returns the shell process.
+    /// app if anything fails), and optionally relaunches. Returns the shell process.
     @discardableResult
     public static func scheduleSwap(pid: Int32, target: URL, staged: URL, relaunch: Bool) throws -> Process {
         // The new copy is made INSIDE the target's folder first, so the final swap is two same-volume renames (atomic), never a
@@ -201,6 +214,7 @@ public enum UpdateInstaller {
         let script = """
         n=0
         while kill -0 "$1" 2>/dev/null && [ "$n" -lt 200 ]; do sleep 0.3; n=$((n+1)); done
+        if kill -0 "$1" 2>/dev/null; then exit 1; fi
         [ -d "$3" ] || exit 1
         NEW="$(dirname "$2")/.IPTVMac.new.$$"
         BAK="$2.old.$$"
@@ -208,7 +222,6 @@ public enum UpdateInstaller {
         /usr/bin/ditto "$3" "$NEW" || { rm -rf "$NEW"; exit 1; }
         mv "$2" "$BAK" || { rm -rf "$NEW"; exit 1; }
         if ! mv "$NEW" "$2"; then mv "$BAK" "$2"; rm -rf "$NEW"; exit 1; fi
-        xattr -dr com.apple.quarantine "$2" 2>/dev/null
         rm -rf "$BAK" "$3"
         [ "$4" = "1" ] && open "$2"
         exit 0

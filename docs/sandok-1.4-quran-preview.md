@@ -23,16 +23,16 @@ This independently implemented native SwiftUI corner is inspired by **[أصل ا
 
 No merger or published release is authorized by this preview. Swift unit tests use fixtures (not live streams) and exercise valid/invalid URLs, sparse editions, station decoding, profile isolation, cached metadata, offline file bookkeeping and basic MP3 signatures.
 
-Run on Apple Silicon macOS:
+Run on Apple Silicon macOS, in a disposable checkout of this branch (never over the installed app):
 
 ```sh
-./scripts/swift.sh build
-./scripts/swift.sh test
-./scripts/make-app.sh
-build/IPTVMac.app/Contents/MacOS/IPTVMac --selftest -migratedFromPlaceholderId YES
-build/IPTVMac.app/Contents/MacOS/IPTVMac --selftest-assets
+bash scripts/test-local-quran.sh
+# Optional separately packaged modern MPV and VLC tests:
+bash scripts/test-local-quran.sh --all-engines
 ```
 
-Manual: use a test profile/backup; open Quran Corner with and without IPTV; browse Arabic and English reciters and distinct editions; try Cairo, Makkah, Madinah and reciter radio; play a surah, seek, pause, sleep, close the sheet, open it again, and verify the mini player. Test queue end, audio exclusivity with IPTV and radio, a cancelled download, offline playback with network disconnected, delete, relaunch/resume and profile isolation. Confirm all previously existing app and 1.3 tests still pass. A successful Swift build does not establish real broadcaster availability.
+The script records the exact commit and all output under `build/local-quran-tests/`, runs the full suite and packaging checks, and exercises audio-only playback of a generated silent local WAV (duration, clock, pause, seek, speed setting and resume). Diagnostics exit before preference migration or the real database. The script never installs or opens the app. Modern MPV requires the existing `dylibbundler` tool.
+
+Manual: preferably use a separate macOS user account for isolation (a separate source checkout does not isolate existing app data); open Quran Corner with and without IPTV; browse Arabic and English reciters and distinct editions; try Cairo, Makkah, Madinah and reciter radio; play a surah, seek, pause, sleep, close the sheet, open it again, and verify the mini player. Test queue end, audio exclusivity with IPTV and radio, a cancelled download, offline playback with network disconnected, delete, relaunch/resume and profile isolation. Confirm all previously existing app and 1.3 tests still pass. A successful Swift build does not establish real broadcaster availability.
 
 Not implemented in this preview: a sourced Cairo programme schedule, full-mushaf bulk downloads, verse-level text sync, and web Quran Corner. The web preview from 1.3 is unchanged.

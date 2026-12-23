@@ -70,12 +70,17 @@ struct IPTVMacApp: App {
         // Hidden diagnostics for the App Store build (scripts/APPSTORE.md): one JSON line, no window; first, so it changes nothing on disk.
         if CommandLine.arguments.contains("--sandbox-probe") { SandboxProbe.run() }
         if CommandLine.arguments.contains("--selftest-assets") { SelfTest.runAssets() }
-        Self.migrateOldPreferences()
-        // The self test must not open (and migrate) the user's real database first, so the model is created after it.
+        // Every diagnostic exits before touching preferences or the real database.
         if CommandLine.arguments.contains("--selftest") { SelfTest.run() }
-        #if SANDOK_VLC && canImport(VLCKit)
-        if CommandLine.arguments.contains("--selftest-vlc") { SelfTest.runVLC() }
-        #endif
+        if CommandLine.arguments.contains("--selftest-quran") { SelfTest.runQuranAudio() }
+        if CommandLine.arguments.contains("--selftest-vlc") {
+            #if SANDOK_VLC && canImport(VLCKit)
+            SelfTest.runVLC()
+            #else
+            print("vlc-selftest: VLC is not bundled in this build"); exit(1)
+            #endif
+        }
+        Self.migrateOldPreferences()
         _model = State(initialValue: AppModel())
         NSApplication.shared.setActivationPolicy(.regular)
         Appearance.apply(UserDefaults.standard.string(forKey: "appearance"))

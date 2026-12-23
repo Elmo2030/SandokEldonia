@@ -56,7 +56,9 @@ private func quranCornerFixture() throws -> QuranCatalog {
     #expect(radios.map(\.id) == ["reciter-10"])
     let tv = QuranCatalog.holyCities(arabic: true)
     #expect(tv.map(\.sourceID) == [3, 4])
-    #expect(tv.allSatisfy(\.isValid))
+    // Evaluate outside #expect to avoid the Swift Testing rethrows/key-path macro expansion bug.
+    let allTrusted = tv.allSatisfy { $0.isValid }
+    #expect(allTrusted)
     #expect(tv[1].title.contains("السنة"))
 }
 

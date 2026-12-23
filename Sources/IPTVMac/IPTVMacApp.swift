@@ -40,6 +40,7 @@ private struct MainWindow: View {
                     MainActor.assumeIsolated {
                         model.quranRadio.stop()
                         model.generalRadio.stop()
+                        model.quranCorner.shutdown()
                         model.player?.close()                 // saves the resume point and stops mpv/GL cleanly before the process exits
                         #if !APPSTORE
                         model.applyStagedUpdateOnQuit()
@@ -90,7 +91,12 @@ struct IPTVMacApp: App {
             CommandGroup(after: .newItem) {
                 Button(L("settings.refresh")) { Task { await model.sync() } }.keyboardShortcut("r").disabled(model.syncing)
             }
-            CommandMenu(assistText("Quran Radio", "إذاعة القرآن الكريم")) {
+            CommandMenu(assistText("Quran", "القرآن الكريم")) {
+                Button(assistText("Open Quran Corner", "افتح ركن القرآن")) { model.showMainWindow(); model.showQuranCorner = true }
+                if model.quranCorner.hasSelection {
+                    Button(assistText("Stop recitation", "إيقاف التلاوة")) { model.quranCorner.stop() }
+                }
+                Divider()
                 Button(model.quranRadio.isActive ? assistText("Stop", "إيقاف البث") : assistText("Listen live from Cairo", "استمع مباشرة من القاهرة")) { model.toggleQuranRadio() }
                 Divider()
                 Button(assistText("Volume up", "رفع الصوت")) { model.quranRadio.volume = min(100, model.quranRadio.volume + 10) }

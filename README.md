@@ -129,3 +129,7 @@ The built-in updater of the original project is switched off here: it is tied to
 ## Experimental 1.3 preview
 
 See [development and testing notes](docs/sandok-1.3-preview.md) and [browser preview](web/README.md). This branch is not an approved public release.
+
+## Experimental 1.4 preview — Quran Corner
+
+A native Quran section, independently implemented and inspired by [Asl Al-Tilawa](https://github.com/moamendaif/Asl-Al-Tilawa) by Moamen Daif. Includes the Cairo shortcut, audio of the Makkah Quran TV and Madinah Sunnah TV channels, reciter radio, searchable MP3Quran mushafs, local favorites, resume, per-surah downloads and background audio controls. [Development, sources, limits and test plan](docs/sandok-1.4-quran-preview.md). This feature is **not yet a released build**. No code or artwork from Asl Al-Tilawa is included.

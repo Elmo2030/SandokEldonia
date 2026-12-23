@@ -17,6 +17,17 @@ final class AppModel: LibraryModel {
     // Owned by the app, rather than by a screen/sheet: survives browsing and hiding the window.
     let quranRadio = RadioPlayback()
     let generalRadio = RadioPlayback()
+    let quranCorner = QuranPlayback()
+    var showQuranCorner = false
+
+    /// Audio focus: the Quran Corner never opens an additional IPTV session or mixes audio.
+    func beginQuranCornerAudio(profileID: Int64) -> Bool {
+        guard (profile.id ?? 1) == profileID, !profileSwitchInProgress else { return false }
+        quranCorner.configure(profile: profileID)
+        quranRadio.stop(); generalRadio.stop()
+        if playing != nil { stopPlayback() }
+        return true
+    }
 
     private static let quranShortcutKey = "sandok.quranShortcutStation.v1"
     private(set) var quranShortcutStation = QuranShortcutPreference.decode(
@@ -36,7 +47,7 @@ final class AppModel: LibraryModel {
         if let station = generalRadio.station, generalRadio.isConnected {
             rememberQuranStation(station, connected: true)
         }
-        generalRadio.stop()
+        generalRadio.stop(); quranCorner.stop()
         if playing != nil { stopPlayback() }
         // After a failed attempt, refresh the directory instead of replaying a possibly stale URL.
         quranRadio.playCairoQuran(preferred: quranRadio.failed ? nil : quranShortcutStation)
@@ -281,7 +292,7 @@ final class AppModel: LibraryModel {
     override func startPlayback(_ r: PlayRequest) {
         guard player?.alternateActive != true else { return }
         quranRadio.stop() // never mix the broadcast with a movie, episode, live channel or PiP
-        generalRadio.stop()
+        generalRadio.stop(); quranCorner.stop()
         defer { updateToolbar() }
         cancelUpNext()                                           // a pending "up next" must not replace what the user picked now
         if let id = r.item?.id { lastPlayedID = id }

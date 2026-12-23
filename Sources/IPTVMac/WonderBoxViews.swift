@@ -156,11 +156,13 @@ struct WonderNavigationBar: View {
     let onHome: () -> Void
     let onTab: (ItemType) -> Void
     let onRadio: () -> Void
+    let onQuran: () -> Void
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
                 quran
+                nav(assistText("Quran Corner", "ركن القرآن"), active: false, action: onQuran)
                 if !model.profile.kids {
                     nav(assistText("Radio", "راديو"), active: false, action: onRadio)
                 }
@@ -271,6 +273,7 @@ struct WonderHomeView: View {
     let onTab: (ItemType) -> Void
     let onRadio: () -> Void
     let onKids: () -> Void
+    let onQuran: () -> Void
 
     private var featured: Item? { model.continueRow.first ?? model.recentlyAdded.first ?? model.results.first }
     private var movies: [Item] { model.results.filter { $0.type == .movie } }
@@ -282,6 +285,7 @@ struct WonderHomeView: View {
             VStack(spacing: 19) {
                 hero
                 HStack(spacing: 13) {
+                    WonderPortal(title: assistText("Quran", "القرآن"), asset: "quran", symbol: "book.closed.fill", action: onQuran)
                     WonderPortal(title: assistText("Kids", "أطفال"), asset: "kids", symbol: "theatermasks.fill", action: onKids)
                     if !model.profile.kids {
                         WonderPortal(title: assistText("Radio", "راديو"), asset: "radio", symbol: "radio.fill", action: onRadio)

@@ -40,6 +40,7 @@ private struct MainWindow: View {
                     MainActor.assumeIsolated {
                         model.quranRadio.stop()
                         model.generalRadio.stop()
+                        model.quranCorner.shutdown()
                         model.player?.close()                 // saves the resume point and stops mpv/GL cleanly before the process exits
                         #if !APPSTORE
                         model.applyStagedUpdateOnQuit()
@@ -69,12 +70,17 @@ struct IPTVMacApp: App {
         // Hidden diagnostics for the App Store build (scripts/APPSTORE.md): one JSON line, no window; first, so it changes nothing on disk.
         if CommandLine.arguments.contains("--sandbox-probe") { SandboxProbe.run() }
         if CommandLine.arguments.contains("--selftest-assets") { SelfTest.runAssets() }
-        Self.migrateOldPreferences()
-        // The self test must not open (and migrate) the user's real database first, so the model is created after it.
+        // Every diagnostic exits before touching preferences or the real database.
         if CommandLine.arguments.contains("--selftest") { SelfTest.run() }
-        #if SANDOK_VLC && canImport(VLCKit)
-        if CommandLine.arguments.contains("--selftest-vlc") { SelfTest.runVLC() }
-        #endif
+        if CommandLine.arguments.contains("--selftest-quran") { SelfTest.runQuranAudio() }
+        if CommandLine.arguments.contains("--selftest-vlc") {
+            #if SANDOK_VLC && canImport(VLCKit)
+            SelfTest.runVLC()
+            #else
+            print("vlc-selftest: VLC is not bundled in this build"); exit(1)
+            #endif
+        }
+        Self.migrateOldPreferences()
         _model = State(initialValue: AppModel())
         NSApplication.shared.setActivationPolicy(.regular)
         Appearance.apply(UserDefaults.standard.string(forKey: "appearance"))
@@ -90,7 +96,12 @@ struct IPTVMacApp: App {
             CommandGroup(after: .newItem) {
                 Button(L("settings.refresh")) { Task { await model.sync() } }.keyboardShortcut("r").disabled(model.syncing)
             }
-            CommandMenu(assistText("Quran Radio", "إذاعة القرآن الكريم")) {
+            CommandMenu(assistText("Quran", "القرآن الكريم")) {
+                Button(assistText("Open Quran Corner", "افتح ركن القرآن")) { model.showMainWindow(); model.showQuranCorner = true }
+                if model.quranCorner.hasSelection {
+                    Button(assistText("Stop recitation", "إيقاف التلاوة")) { model.quranCorner.stop() }
+                }
+                Divider()
                 Button(model.quranRadio.isActive ? assistText("Stop", "إيقاف البث") : assistText("Listen live from Cairo", "استمع مباشرة من القاهرة")) { model.toggleQuranRadio() }
                 Divider()
                 Button(assistText("Volume up", "رفع الصوت")) { model.quranRadio.volume = min(100, model.quranRadio.volume + 10) }

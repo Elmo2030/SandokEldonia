@@ -54,8 +54,9 @@ struct RootView: View {
     }
     private func openRadio() {
         guard !model.profile.kids else { return }
-        model.quranRadio.stop(); if model.playing != nil { model.stopPlayback() }; showRadio = true
+        model.quranRadio.stop(); model.quranCorner.stop(); if model.playing != nil { model.stopPlayback() }; showRadio = true
     }
+    private func openQuranCorner() { model.showQuranCorner = true }
     private func openKids() {
         if model.profile.kids { openTab(.movie); return }
         let kids = model.profiles.filter(\.kids)
@@ -76,13 +77,18 @@ struct RootView: View {
                 VStack(spacing: 12) {
                     OnboardingView(isFirstRun: true)
                     QuranRadioButton()
+                    Button(action: openQuranCorner) { Label(assistText("Quran Corner", "ركن القرآن الكريم"), systemImage: "book.closed.fill") }
                     if !model.profile.kids {
-                        Button { model.quranRadio.stop(); showRadio = true } label: { Label(assistText("Internet radio", "راديو الإنترنت"), systemImage: "radio.fill") }
+                        Button(action: openRadio) { Label(assistText("Internet radio", "راديو الإنترنت"), systemImage: "radio.fill") }
                             .padding(.bottom, 12)
                     }
                 }
             } else { main(model: $model) }
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if model.quranCorner.hasSelection { QuranCornerPlayer(openCorner: openQuranCorner) }
+        }
+        .sheet(isPresented: $model.showQuranCorner) { QuranCornerView(profileID: model.profile.id ?? 1) }
         .sheet(item: $pinRequest) { request in
             switch request {
             case .leave(let target):
@@ -98,8 +104,8 @@ struct RootView: View {
             Button(L("common.cancel"), role: .cancel) {}
         }
         .onChange(of: wonderBoxHome) { _, enabled in columns = enabled && homeVisible ? .detailOnly : .all }
-        .onChange(of: model.profile.id) { _, _ in showRadio = false; showEPG = false; model.generalRadio.stop(); showingHome = true; columns = wonderBoxHome ? .detailOnly : .all }
-        .sheet(isPresented: $showRadio) { RadioView(profileID: model.profile.id ?? 1, playback: model.generalRadio, beforePlay: { model.quranRadio.stop(); if model.playing != nil { model.stopPlayback() } }) }
+        .onChange(of: model.profile.id) { _, id in showRadio = false; showEPG = false; model.showQuranCorner = false; model.quranCorner.configure(profile: id ?? 1); model.generalRadio.stop(); showingHome = true; columns = wonderBoxHome ? .detailOnly : .all }
+        .sheet(isPresented: $showRadio) { RadioView(profileID: model.profile.id ?? 1, playback: model.generalRadio, beforePlay: { model.quranRadio.stop(); model.quranCorner.stop(); if model.playing != nil { model.stopPlayback() } }) }
         .sheet(isPresented: $model.showGuide) { OnboardingView(isFirstRun: false) }
         .sheet(item: $model.openSeries) { SeriesView(series: $0) }
         .sheet(item: $model.openInfo) { InfoSheet(item: $0) }
@@ -195,7 +201,7 @@ struct RootView: View {
                 } else {
                     VStack(spacing: 0) {
                         if wonderBoxHome {
-                            WonderNavigationBar(isHome: homeVisible, onHome: openHome, onTab: openTab, onRadio: openRadio)
+                            WonderNavigationBar(isHome: homeVisible, onHome: openHome, onTab: openTab, onRadio: openRadio, onQuran: openQuranCorner)
                         }
                         #if !APPSTORE
                         UpdateBanner()
@@ -221,7 +227,7 @@ struct RootView: View {
                             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                         } else if homeVisible {
                             if wonderBoxHome {
-                                WonderHomeView(onTab: openTab, onRadio: openRadio, onKids: openKids)
+                                WonderHomeView(onTab: openTab, onRadio: openRadio, onKids: openKids, onQuran: openQuranCorner)
                             } else {
                                 HomeDashboardView(onExplore: { showingHome = false; columns = .all })
                             }
@@ -303,8 +309,14 @@ struct RootView: View {
                     if !wonderBoxHome || showsPlayer(model.wrappedValue) { QuranRadioButton() }
                 }
                 ToolbarItem {
+                    if !wonderBoxHome || showsPlayer(model.wrappedValue) {
+                        Button(action: openQuranCorner) { Image(systemName: "book.closed.fill") }
+                            .help(assistText("Quran Corner", "ركن القرآن الكريم"))
+                    }
+                }
+                ToolbarItem {
                     if (!wonderBoxHome || showsPlayer(model.wrappedValue)) && !model.wrappedValue.profile.kids {
-                        Button { model.wrappedValue.quranRadio.stop(); model.wrappedValue.stopPlayback(); showRadio = true } label: { Image(systemName: "radio.fill") }
+                        Button(action: openRadio) { Image(systemName: "radio.fill") }
                             .help(assistText("Internet radio", "راديو الإنترنت")).accessibilityLabel(assistText("Internet radio", "راديو الإنترنت"))
                     }
                 }

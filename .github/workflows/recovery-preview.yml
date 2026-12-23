@@ -5,6 +5,7 @@ on:
       - main
       - codex/smart-playback-recovery
       - codex/sandok-1.3
+      - codex/sandok-1.4-quran
 permissions:
   contents: read
 concurrency:
@@ -28,11 +29,12 @@ jobs:
       - name: Build and run targeted recovery tests
         run: |
           ./scripts/swift.sh build
-          ./scripts/swift.sh test --filter 'streamProbe|probeUsesActualBoundedRangeRequestAgainstLoopback|compatibilityRetry|radioDirectory|cairoQuran|wonderResumeFractions|introIsOffered|creditsAreOffered|creditsLengthApplies|anIntroEnd|marksAreAccepted|aSavedLanguage|theChoiceOfATrack|theOfferFollows|markingSaves|aMarkThatMakes|forgettingClears|theKeeperApplies|aChoiceMade|seriesPrefsRoundTrip|switchingToTheKeychain|aRefusedKeychain|discoveryRestricts|discoveryEngine|discoveryUpgrade|releaseSignatureInteroperates|parsesAReleaseWithDmgAndChecksum|refusesReleasesItCannotVerify|parsesTheReleaseManifest|rejectsManifestsThatAreNotSigned|checkUsesTheManifest|checkReturnsOnlyNewerVersions|downloadVerifiesTheChecksum|swapReplacesTheAppAfterTheProcessExits|swapKeepsTheOldApp'
+          ./scripts/swift.sh test --filter 'quranCorner|streamProbe|probeUsesActualBoundedRangeRequestAgainstLoopback|compatibilityRetry|radioDirectory|cairoQuran|wonderResumeFractions|introIsOffered|creditsAreOffered|creditsLengthApplies|anIntroEnd|marksAreAccepted|aSavedLanguage|theChoiceOfATrack|theOfferFollows|markingSaves|aMarkThatMakes|forgettingClears|theKeeperApplies|aChoiceMade|seriesPrefsRoundTrip|switchingToTheKeychain|aRefusedKeychain|discoveryRestricts|discoveryEngine|discoveryUpgrade|releaseSignatureInteroperates|parsesAReleaseWithDmgAndChecksum|refusesReleasesItCannotVerify|parsesTheReleaseManifest|rejectsManifestsThatAreNotSigned|checkUsesTheManifest|checkReturnsOnlyNewerVersions|downloadVerifiesTheChecksum|swapReplacesTheAppAfterTheProcessExits|swapKeepsTheOldApp'
       - name: Assemble MPV-only experimental app
         run: |
           ./scripts/make-app.sh
           build/IPTVMac.app/Contents/MacOS/IPTVMac --selftest
+          build/IPTVMac.app/Contents/MacOS/IPTVMac --selftest-quran
           ditto -c -k --keepParent build/IPTVMac.app build/SandokEldonia-recovery-preview.zip
           bash scripts/test-relocated-app.sh build/SandokEldonia-recovery-preview.zip
       - uses: actions/upload-artifact@v4
@@ -66,6 +68,7 @@ jobs:
         run: |
           IPTVMAC_USE_BREW_MPV=1 IPTVMAC_OUT_DIR=build/modern ./scripts/make-app.sh
           build/modern/IPTVMac.app/Contents/MacOS/IPTVMac --selftest | tee build/modern/selftest.txt
+          build/modern/IPTVMac.app/Contents/MacOS/IPTVMac --selftest-quran
           grep -Eq 'mpv v?0\.4[2-9]' build/modern/selftest.txt
           ditto -c -k --keepParent build/modern/IPTVMac.app build/SandokEldonia-modern-mpv-preview.zip
           bash scripts/test-relocated-app.sh build/SandokEldonia-modern-mpv-preview.zip
@@ -90,6 +93,7 @@ jobs:
           VLC_FRAMEWORK="$(bash scripts/fetch-vlckit-preview.sh)"
           IPTVMAC_VLCKIT_FRAMEWORK="$VLC_FRAMEWORK" IPTVMAC_OUT_DIR=build/dual ./scripts/make-app.sh
           build/dual/IPTVMac.app/Contents/MacOS/IPTVMac --selftest
+          build/dual/IPTVMac.app/Contents/MacOS/IPTVMac --selftest-quran
           build/dual/IPTVMac.app/Contents/MacOS/IPTVMac --selftest-vlc
           ditto -c -k --keepParent build/dual/IPTVMac.app build/SandokEldonia-dual-engine-preview.zip
           bash scripts/test-relocated-app.sh build/SandokEldonia-dual-engine-preview.zip
